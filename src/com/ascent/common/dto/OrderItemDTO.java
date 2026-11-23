@@ -14,10 +14,19 @@ public final class OrderItemDTO implements Serializable {
 
     private final long productId;
     private final int quantity;
+    private final String productName;
+    private final long unitPriceCents;
 
     public OrderItemDTO(long productId, int quantity) {
+        this(productId, quantity, null, 0);
+    }
+
+    /** 响应用的下单快照；请求中的名称和价格仍不采信。 */
+    public OrderItemDTO(long productId, int quantity, String productName, long unitPriceCents) {
         this.productId = productId;
         this.quantity = quantity;
+        this.productName = productName;
+        this.unitPriceCents = unitPriceCents;
     }
 
     public long getProductId() {
@@ -26,6 +35,14 @@ public final class OrderItemDTO implements Serializable {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public String getProductName() {
+        return productName;
+    }
+
+    public long getUnitPriceCents() {
+        return unitPriceCents;
     }
 
     @Override

@@ -2,23 +2,22 @@ package com.ascent.server;
 
 import com.ascent.common.Role;
 import com.ascent.dao.UserDao;
+import com.ascent.dao.ProductDao;
+import com.ascent.dao.OrderDao;
 import com.ascent.db.DataMigration;
 import com.ascent.db.Database;
 import com.ascent.db.SchemaInitializer;
 import com.ascent.service.AuthService;
+import com.ascent.service.ProductService;
+import com.ascent.service.OrderService;
 import com.ascent.service.PasswordUtil;
 
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.file.Paths;
 import java.sql.SQLException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.logging.Logger;
 
 /**
- * 服务端启动入口（W1）。
+ * 服务端启动入口：认证、商品和订单服务共用同一数据库配置。
  *
  * <p>启动顺序：
  * <ol>
@@ -29,13 +28,11 @@ import java.util.logging.Logger;
  *   <li>监听 5150，每个连接交给线程池。</li>
  * </ol>
  *
- * <p>提示：W1 只绑回环地址（127.0.0.1），避免把没有鉴权的服务暴露到局域网；
- * 如果确实需要别人连，再改成 0.0.0.0，并先完成权限控制。</p>
+ * <p>仅绑定本机回环地址（127.0.0.1），由 Swing 客户端连接；此入口不提供 HTTP 网页。</p>
  */
 public final class ServerMain {
 
     private static final Logger LOG = Logger.getLogger(ServerMain.class.getName());
-    private static final int THREADS = 8;
 
     private ServerMain() {
     }
@@ -53,33 +50,35 @@ public final class ServerMain {
         seedAdmin(database);
 
         AuthService authService = new AuthService(new UserDao(database));
-        RequestDispatcher dispatcher = new RequestDispatcher(authService);
+        ProductService productService = new ProductService(new ProductDao(database));
+        OrderService orderService = new OrderService(new OrderDao(database));
+        RequestDispatcher dispatcher = new RequestDispatcher(authService, productService, orderService);
+        V2Dispatcher v2Dispatcher = new V2Dispatcher(authService, productService, orderService, new TokenSessions());
 
-        ExecutorService pool = Executors.newFixedThreadPool(THREADS);
-        // 明确绑定 IPv4 回环，避免某些系统 getLoopbackAddress() 返回 ::1
-        // 导致客户端用 127.0.0.1 连不上
-        try (ServerSocket serverSocket = new ServerSocket(
-                config.getPort(), 50, InetAddress.getByName("127.0.0.1"))) {
+        try (SocketServer server = new SocketServer(config.getPort(), dispatcher, v2Dispatcher)) {
 
-            LOG.info("AscentSys 服务端已启动: 127.0.0.1:" + config.getPort());
+            LOG.info("AscentSys 服务端已启动: 127.0.0.1:" + server.getPort());
+            LOG.info("这是 Java Socket 服务，请启动 Swing v2 客户端；浏览器 HTTP 访问不受支持");
             LOG.info("数据库: " + database.getUrl());
 
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            Thread shutdown = new Thread(() -> {
                 LOG.info("正在关闭服务端...");
                 try {
-                    serverSocket.close();
+                    server.close();
                 } catch (Exception ignored) {
                     // 关闭阶段忽略
                 }
-                pool.shutdownNow();
-            }));
-
-            while (!serverSocket.isClosed()) {
-                Socket socket = serverSocket.accept();
-                pool.submit(new ClientHandler(socket, dispatcher));
+            }, "ascent-shutdown");
+            Runtime.getRuntime().addShutdownHook(shutdown);
+            try {
+                server.serve();
+            } finally {
+                try {
+                    Runtime.getRuntime().removeShutdownHook(shutdown);
+                } catch (IllegalStateException ignored) {
+                    // JVM 已进入关闭阶段，正在执行的 hook 会负责关闭连接。
+                }
             }
-        } finally {
-            pool.shutdownNow();
         }
     }
 

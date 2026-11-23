@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.ResultSet;
 import java.sql.Statement;
 
 /**
@@ -45,6 +46,27 @@ public final class SchemaInitializer {
                 if (!sql.trim().isEmpty()) {
                     statement.execute(sql);
                 }
+            }
+            // W1 数据库原地兼容升级：只增加列，保留原数据及主键。
+            addColumnIfMissing(connection, "products", "spec", "TEXT");
+            addColumnIfMissing(connection, "order_items", "product_name", "TEXT NOT NULL DEFAULT ''");
+            statement.executeUpdate("UPDATE order_items SET product_name = coalesce("
+                    + "(SELECT name FROM products WHERE products.id = order_items.product_id), '') "
+                    + "WHERE product_name = ''");
+        }
+    }
+
+    private static void addColumnIfMissing(Connection connection, String table, String column, String type)
+            throws SQLException {
+        boolean found = false;
+        // 表名、列名、类型仅来自上方固定常量。
+        try (Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) if (column.equals(rs.getString("name"))) found = true;
+        }
+        if (!found) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
             }
         }
     }

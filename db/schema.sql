@@ -1,4 +1,4 @@
--- AscentSys SQLite schema（W1）
+-- AscentSys SQLite schema（W2，兼容升级 W1）
 -- 提示：SQL 全部用 PreparedStatement 执行，不要把用户输入拼进 SQL。
 -- 价格统一存“分”，避免 double 的精度问题。
 
@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS products (
     cas         TEXT,
     image       TEXT,
     formula     TEXT,
+    spec        TEXT,
     price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
     stock       INTEGER NOT NULL CHECK (stock >= 0),
     category    TEXT
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS order_items (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id         INTEGER NOT NULL,
     product_id       INTEGER NOT NULL,
+    product_name     TEXT    NOT NULL DEFAULT '',
     quantity         INTEGER NOT NULL CHECK (quantity > 0),
     unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
     FOREIGN KEY (order_id) REFERENCES orders (id),

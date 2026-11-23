@@ -54,6 +54,15 @@ public final class Database {
         Connection connection = DriverManager.getConnection(url);
         try (Statement statement = connection.createStatement()) {
             statement.execute("PRAGMA foreign_keys = ON");
+            statement.execute("PRAGMA busy_timeout = 5000");
+        } catch (SQLException e) {
+            // 初始化失败时连接尚未交给 DAO，必须由工厂关闭，避免泄漏文件句柄/锁。
+            try {
+                connection.close();
+            } catch (SQLException closeFailure) {
+                e.addSuppressed(closeFailure);
+            }
+            throw e;
         }
         return connection;
     }

@@ -15,7 +15,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.StringTokenizer;
 import java.util.logging.Logger;
 
 /**
@@ -27,7 +26,7 @@ import java.util.logging.Logger;
  *       不依赖系统默认编码；</li>
  *   <li>商品价格从“元”转成“分”，避免浮点误差；</li>
  *   <li>旧用户密码是明文，迁移时立即 hash，数据库里不留明文；</li>
- *   <li>整个迁移放在一个事务里，失败就回滚，避免只迁一半。</li>
+ *   <li>用户、商品各用一个事务，某张表失败则该表回滚；已有数据的表不会重迁。</li>
  * </ul>
  *
  * <p>幂等：表里已有数据就跳过，重复启动不会重复插入。</p>
@@ -76,13 +75,19 @@ public final class DataMigration {
                     if (line.trim().isEmpty()) {
                         continue;
                     }
-                    StringTokenizer st = new StringTokenizer(line, ",");
-                    if (st.countTokens() != 3) {
-                        throw new IOException("user.db 第 " + lineNo + " 行不是 3 列: " + line);
+                    String[] columns = line.split(",", -1);
+                    if (columns.length != 3) {
+                        // 用户行包含明文密码，异常只能指出位置，不能输出原始行。
+                        throw new IOException("user.db 第 " + lineNo + " 行不是 3 列");
                     }
-                    String username = st.nextToken().trim();
-                    String plainPassword = st.nextToken().trim();
-                    int authority = Integer.parseInt(st.nextToken().trim());
+                    String username = columns[0].trim();
+                    String plainPassword = columns[1].trim();
+                    String authorityText = columns[2].trim();
+                    if (username.isEmpty() || plainPassword.isEmpty()
+                            || !("0".equals(authorityText) || "1".equals(authorityText))) {
+                        throw new IOException("user.db 第 " + lineNo + " 行用户名、密码或权限无效");
+                    }
+                    int authority = Integer.parseInt(authorityText);
 
                     String salt = PasswordUtil.newSalt();
                     ps.setString(1, username);
@@ -115,8 +120,8 @@ public final class DataMigration {
             return;
         }
 
-        String sql = "INSERT INTO products (name, cas, image, formula, price_cents, stock, category) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO products (name, cas, image, formula, price_cents, stock, category, spec) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         int count = 0;
         try (Connection connection = database.open();
              BufferedReader reader = Files.newBufferedReader(productFile, UTF_8);
@@ -130,17 +135,19 @@ public final class DataMigration {
                     if (line.trim().isEmpty()) {
                         continue;
                     }
-                    StringTokenizer st = new StringTokenizer(line, ",");
-                    if (st.countTokens() != 7) {
+                    // 保留连续逗号之间的空字段，否则缺少 CAS/图片等可选列会错位。
+                    String[] columns = line.split(",", -1);
+                    if (columns.length != 7) {
                         throw new IOException("product.db 第 " + lineNo + " 行不是 7 列: " + line);
                     }
-                    String name = st.nextToken().trim();
-                    String cas = st.nextToken().trim();
-                    String image = st.nextToken().trim();
-                    String formula = st.nextToken().trim();
-                    String price = st.nextToken().trim();
-                    String stock = st.nextToken().trim();
-                    String category = st.nextToken().trim();
+                    String name = columns[0].trim();
+                    String cas = columns[1].trim();
+                    String image = columns[2].trim();
+                    String formula = columns[3].trim();
+                    String price = columns[4].trim();
+                    String stock = columns[5].trim();
+                    String category = columns[6].trim();
+                    if (name.isEmpty()) throw new IOException("product.db 第 " + lineNo + " 行商品名称为空");
 
                     ps.setString(1, name);
                     ps.setString(2, cas);
@@ -148,9 +155,10 @@ public final class DataMigration {
                     ps.setString(4, formula);
                     ps.setLong(5, toCents(price));
                     // 旧数据的库存可能带单位，例如 "280g"、"100ml"；
-                    // 这里只取前面的整数，单位不进入数据库（W2 如有需要再加 stock_unit 列）
+                    // stock 只保存前面的整数；完整规格（含单位）另存 spec。
                     ps.setInt(6, parseStock(stock));
                     ps.setString(7, category);
+                    ps.setString(8, stock); // 原第六列是规格，另外解析初始库存，二者分开保存。
                     ps.addBatch();
                     count++;
                 }

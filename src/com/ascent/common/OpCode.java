@@ -14,22 +14,22 @@ public final class OpCode {
     /** 注册：payload = RegisterRequest，data = UserDTO */
     public static final int REGISTER = 2;
 
-    /** 商品列表/搜索：payload = ProductQuery，data = List<ProductDTO>（W2） */
+    /** 商品列表/搜索：payload = ProductQuery 或 null，data = List<ProductDTO> */
     public static final int LIST_PRODUCTS = 10;
 
-    /** 商品详情：payload = Integer productId，data = ProductDTO（W2） */
+    /** 商品详情：payload = Integer 或 Long productId，data = ProductDTO */
     public static final int GET_PRODUCT = 11;
 
-    /** 创建订单：payload = CreateOrderRequest，data = OrderDTO（W2） */
+    /** 创建订单：payload = CreateOrderRequest，data = OrderDTO；必须登录 */
     public static final int CREATE_ORDER = 20;
 
-    /** 我的订单：payload = null，data = List<OrderDTO>（W2） */
+    /** 我的订单：payload = null，data = List<OrderDTO>；必须登录 */
     public static final int LIST_ORDERS = 21;
 
-    /** 管理员保存商品：payload = ProductDTO，data = ProductDTO（W2） */
+    /** 管理员保存商品：payload = ProductDTO（id=0 新增），data = ProductDTO */
     public static final int ADMIN_SAVE_PRODUCT = 30;
 
-    /** 管理员删除商品：payload = Integer productId，data = Boolean（W2） */
+    /** 管理员删除商品：payload = Integer 或 Long productId，data = Boolean */
     public static final int ADMIN_DELETE_PRODUCT = 31;
 
     private OpCode() {
