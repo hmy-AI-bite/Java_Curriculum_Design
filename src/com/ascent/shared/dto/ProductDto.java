@@ -8,7 +8,7 @@ import java.math.RoundingMode;
  * 商品信息。
  *
  * <p>
- * 金额用 {@link BigDecimal} 表达，服务端数据库里存的是“分”（整数），
+ * 金额用 {@link BigDecimal} 表达，服务端文件里存的是“分”（整数），
  * 避免 REAL 浮点误差。{@link #spec} 是规格文本（如 {@code 280g}），
  * 不是库存；库存单独用 {@link #stock}。
  * </p>

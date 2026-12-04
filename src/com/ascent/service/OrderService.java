@@ -7,7 +7,7 @@ import com.ascent.common.dto.OrderDTO;
 import com.ascent.common.dto.OrderItemDTO;
 import com.ascent.dao.OrderDao;
 
-import java.sql.SQLException;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +37,7 @@ public final class OrderService {
             return orderDao.create(userId, quantities);
         } catch (ArithmeticException e) {
             throw new AppException(ErrorCode.VALIDATION, "订单数量或金额过大", e);
-        } catch (SQLException e) {
+        } catch (IOException e) {
             throw new AppException(ErrorCode.SERVER_ERROR, "订单创建失败，请稍后重试", e);
         }
     }
@@ -47,7 +47,7 @@ public final class OrderService {
         validateUser(userId);
         try {
             return orderDao.listByUser(userId);
-        } catch (SQLException e) {
+        } catch (IOException e) {
             throw new AppException(ErrorCode.SERVER_ERROR, "订单查询失败", e);
         }
     }

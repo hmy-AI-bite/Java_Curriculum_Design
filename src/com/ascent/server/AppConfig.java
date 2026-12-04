@@ -12,7 +12,7 @@ import java.util.Properties;
 /**
  * 读取 classpath 下的 /app.properties。
  *
- * <p>提示：端口、数据库路径不要硬编码在代码里；
+ * <p>提示：端口、数据文件路径不要硬编码在代码里；
  * 但 W1 先不搞环境变量/多环境配置，够用即可。</p>
  */
 public final class AppConfig {
@@ -45,8 +45,8 @@ public final class AppConfig {
         return Integer.parseInt(get("server.port", "5150"));
     }
 
-    public String getDbPath() {
-        return get("db.path", "./data/ascent.db");
+    public String getStorePath() {
+        return get("store.path", "./data/ascent-store.bin");
     }
 
     public String getLegacyProduct() {

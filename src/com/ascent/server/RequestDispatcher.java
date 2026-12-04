@@ -114,7 +114,7 @@ public final class RequestDispatcher {
     }
 
     private static long productId(Object value) throws AppException {
-        // 兼容 W1 文档中的 Integer，同时支持 DTO/SQLite 使用的 long ID。
+        // 兼容原接口中的 Integer，同时支持 DTO 和文件记录使用的 long ID。
         if (!(value instanceof Integer) && !(value instanceof Long)) {
             throw new AppException(ErrorCode.VALIDATION, "商品 ID 必须为 Integer 或 Long");
         }

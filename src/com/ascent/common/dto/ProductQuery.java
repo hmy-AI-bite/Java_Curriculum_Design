@@ -6,7 +6,7 @@ import java.io.Serializable;
  * 商品列表/搜索条件（W2）。
  *
  * <p>提示：keyword 允许为空；空字符串表示不过滤。
- * 不要直接把 keyword 拼进 SQL，要用 PreparedStatement 的 ? 参数。</p>
+ * 使用集合进行普通子串匹配，% 和 _ 不作为通配符。</p>
  */
 public final class ProductQuery implements Serializable {
 

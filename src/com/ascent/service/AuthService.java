@@ -9,20 +9,20 @@ import com.ascent.common.dto.UserDTO;
 import com.ascent.dao.UserDao;
 import com.ascent.dao.UserRecord;
 
-import java.sql.SQLException;
+import java.io.IOException;
 import java.util.Optional;
 
 /**
  * 登录/注册业务逻辑。
  *
- * <p>提示：Service 层负责“校验 + 业务规则 + 事务边界”，
- * 不负责 Socket、不负责 Swing、也不直接拼 SQL。</p>
+ * <p>提示：Service 层负责“校验 + 业务规则 + 业务修改边界”，
+ * 不负责 Socket、不负责 Swing，文件读写交给 DAO。</p>
  *
  * <p>W1 的验收点：
  * <ul>
  *   <li>登录失败不能提示“用户名不存在”，统一提示“账号或密码错误”。</li>
  *   <li>注册必须服务端再校验长度和重复用户名。</li>
- *   <li>密码只以 PBKDF2 哈希 + 盐的形式入库。</li>
+ *   <li>密码只以 PBKDF2 哈希 + 盐的形式保存。</li>
  * </ul>
  */
 public final class AuthService {
@@ -58,8 +58,8 @@ public final class AuthService {
                 throw new AppException(ErrorCode.AUTH_FAILED, "账号或密码错误");
             }
             return toDto(user);
-        } catch (SQLException e) {
-            throw new AppException(ErrorCode.SERVER_ERROR, "数据库访问失败", e);
+        } catch (IOException e) {
+            throw new AppException(ErrorCode.SERVER_ERROR, "数据文件访问失败", e);
         }
     }
 
@@ -79,12 +79,8 @@ public final class AuthService {
             String hash = PasswordUtil.hash(password, salt);
             long id = userDao.insert(username, hash, salt, Role.USER);
             return new UserDTO(id, username, Role.USER);
-        } catch (SQLException e) {
-            // 并发注册时可能撞上 UNIQUE 约束，这里做一次兜底提示
-            if (e.getMessage() != null && e.getMessage().contains("UNIQUE")) {
-                throw new AppException(ErrorCode.VALIDATION, "用户名已存在");
-            }
-            throw new AppException(ErrorCode.SERVER_ERROR, "数据库访问失败", e);
+        } catch (IOException e) {
+            throw new AppException(ErrorCode.SERVER_ERROR, "数据文件访问失败", e);
         }
     }
 

@@ -139,7 +139,7 @@ public final class V2Dispatcher {
         } catch (ApiException e) {
             return Result.fail(e.getErrorCode(), e.getMessage());
         } catch (AppException e) {
-            if (e.getCode() == com.ascent.common.ErrorCode.SERVER_ERROR) LOG.log(Level.SEVERE, "v2 数据库操作失败", e);
+            if (e.getCode() == com.ascent.common.ErrorCode.SERVER_ERROR) LOG.log(Level.SEVERE, "v2 文件读写失败", e);
             return Result.fail(errorCode(op, e), e.getMessage());
         } catch (ArithmeticException e) {
             return Result.fail(ErrorCode.VALIDATION_ERROR, "金额须精确到分，且金额和 ID 不得超出范围");
@@ -173,7 +173,7 @@ public final class V2Dispatcher {
         OrderDto dto = new OrderDto();
         dto.setId(Math.toIntExact(o.getId()));
         dto.setUserId(Math.toIntExact(o.getUserId()));
-        // 时间 + 数据库自增主键：稳定且唯一，避免只用毫秒时间时发生碰撞。
+        // 时间 + 文件记录递增主键：稳定且唯一，避免只用毫秒时间时发生碰撞。
         dto.setOrderNo(o.getCreatedAt().replaceAll("[- :T]", "") + "-" + o.getId());
         dto.setCreatedAt(o.getCreatedAt().replace(' ', 'T'));
         dto.setTotalAmount(BigDecimal.valueOf(o.getTotalCents(), 2));

@@ -40,7 +40,7 @@ public final class ErrorCode {
 	/** 购物车为空。 */
 	public static final String EMPTY_CART = "EMPTY_CART";
 
-	/** 数据库错误。 */
+	/** 文件存储访问错误（名称为兼容现有客户端保留）。 */
 	public static final String DB_ERROR = "DB_ERROR";
 
 	/** 服务端内部错误。 */

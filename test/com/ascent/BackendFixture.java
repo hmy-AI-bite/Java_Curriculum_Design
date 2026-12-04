@@ -7,21 +7,17 @@ import com.ascent.common.dto.UserDTO;
 import com.ascent.dao.OrderDao;
 import com.ascent.dao.ProductDao;
 import com.ascent.dao.UserDao;
-import com.ascent.db.Database;
-import com.ascent.db.SchemaInitializer;
+import com.ascent.store.FileStore;
 import com.ascent.server.RequestDispatcher;
 import com.ascent.server.V2Dispatcher;
 import com.ascent.server.TokenSessions;
-import com.ascent.service.AuthService;
-import com.ascent.service.OrderService;
-import com.ascent.service.PasswordUtil;
-import com.ascent.service.ProductService;
+import com.ascent.service.*;
 
 import java.nio.file.Path;
 
-/** 所有 W2 测试使用真实的临时 SQLite，不接触 data/ascent.db。 */
+/** 所有 W2 测试使用临时文件存储，不接触正式运行数据。 */
 public final class BackendFixture {
-    public final Database database;
+    public final FileStore store;
     public final ProductService products;
     public final OrderService orders;
     public final AuthService auth;
@@ -32,12 +28,11 @@ public final class BackendFixture {
     public final UserDTO admin;
 
     public BackendFixture(Path directory) throws Exception {
-        database = new Database(directory.resolve("backend.db").toString());
-        new SchemaInitializer(database).initialize();
-        UserDao users = new UserDao(database);
+        store = new FileStore(directory.resolve("backend.bin").toString());
+        UserDao users = new UserDao(store);
         auth = new AuthService(users);
-        products = new ProductService(new ProductDao(database));
-        orders = new OrderService(new OrderDao(database));
+        products = new ProductService(new ProductDao(store));
+        orders = new OrderService(new OrderDao(store));
         dispatcher = new RequestDispatcher(auth, products, orders);
         v2 = new V2Dispatcher(auth, products, orders, new TokenSessions());
         user = auth.register(new RegisterRequest("alice", "secret123"));

@@ -9,9 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.Statement;
+import java.io.IOException;
+import java.nio.file.Files;
+import com.ascent.store.FileStore;
+import com.ascent.dao.OrderDao;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -31,11 +32,12 @@ class OrderServiceTest {
         return f.orders.create(f.user.getId(), new CreateOrderRequest(Arrays.asList(items)));
     }
 
-    private long scalar(String sql) throws Exception {
-        try (Connection c = f.database.open(); Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) {
-            assertTrue(rs.next());
-            return rs.getLong(1);
-        }
+    private long orderCount() throws Exception {
+        return f.store.read(state -> (long) state.getOrders().size());
+    }
+
+    private long itemCount() throws Exception {
+        return f.store.read(state -> state.getOrders().values().stream().mapToLong(o -> o.getItems().size()).sum());
     }
 
     @Test void createsOrderAndStoresServerPriceSnapshot() throws Exception {
@@ -48,9 +50,9 @@ class OrderServiceTest {
         assertNotNull(order.getCreatedAt());
         assertEquals(8, f.products.get(p.getId()).getStock());
         assertEquals(2, f.products.get(q.getId()).getStock());
-        assertEquals(2, scalar("SELECT count(*) FROM order_items"));
+        assertEquals(2, itemCount());
         f.products.save(new ProductDTO(p.getId(), "改名", null, null, null, 1, 8, "西药"));
-        assertEquals(1999, scalar("SELECT unit_price_cents FROM order_items WHERE product_id=" + p.getId()));
+        assertEquals(1999, f.orders.list(f.user.getId()).get(0).getItems().get(0).getUnitPriceCents());
         assertEquals(4748, f.orders.list(f.user.getId()).get(0).getTotalCents());
     }
 
@@ -70,8 +72,8 @@ class OrderServiceTest {
                 () -> buy(new OrderItemDTO(p.getId(), 2), new OrderItemDTO(q.getId(), 2))).getCode());
         assertEquals(10, f.products.get(p.getId()).getStock());
         assertEquals(1, f.products.get(q.getId()).getStock());
-        assertEquals(0, scalar("SELECT count(*) FROM orders"));
-        assertEquals(0, scalar("SELECT count(*) FROM order_items"));
+        assertEquals(0, orderCount());
+        assertEquals(0, itemCount());
     }
 
     @Test void missingProductRollsBackEarlierDeductions() throws Exception {
@@ -93,7 +95,7 @@ class OrderServiceTest {
             assertEquals(ErrorCode.VALIDATION, assertThrows(AppException.class,
                     () -> f.orders.create(f.user.getId(), request)).getCode());
         }
-        assertEquals(0, scalar("SELECT count(*) FROM orders"));
+        assertEquals(0, orderCount());
     }
 
     @Test void rejectsQuantityOverflow() throws Exception {
@@ -110,19 +112,24 @@ class OrderServiceTest {
                 () -> buy(new OrderItemDTO(p.getId(), 1), new OrderItemDTO(q.getId(), 2))).getCode());
         assertEquals(10, f.products.get(p.getId()).getStock());
         assertEquals(2, f.products.get(q.getId()).getStock());
-        assertEquals(0, scalar("SELECT count(*) FROM orders"));
+        assertEquals(0, orderCount());
     }
 
-    @Test void detailInsertFailureRollsBackOrderHeaderAndStock() throws Exception {
+    @Test void fileWriteFailureRollsBackOrderAndStock() throws Exception {
         ProductDTO p = f.product("药", 100, 10);
-        try (Connection c = f.database.open(); Statement s = c.createStatement()) {
-            s.execute("CREATE TRIGGER fail_detail BEFORE INSERT ON order_items BEGIN SELECT RAISE(ABORT, 'test'); END");
-        }
+        byte[] before = Files.readAllBytes(f.store.getPath());
+        FileStore failing = new FileStore(f.store.getPath().toString()) {
+            @Override protected void replace(Path temporary) throws IOException {
+                throw new IOException("模拟写入失败");
+            }
+        };
+        OrderService service = new OrderService(new OrderDao(failing));
         assertEquals(ErrorCode.SERVER_ERROR, assertThrows(AppException.class,
-                () -> buy(new OrderItemDTO(p.getId(), 1))).getCode());
+                () -> service.create(f.user.getId(), new CreateOrderRequest(Collections.singletonList(new OrderItemDTO(p.getId(), 1))))).getCode());
+        assertArrayEquals(before, Files.readAllBytes(f.store.getPath()));
         assertEquals(10, f.products.get(p.getId()).getStock());
-        assertEquals(0, scalar("SELECT count(*) FROM orders"));
-        assertEquals(0, scalar("SELECT count(*) FROM order_items"));
+        assertEquals(0, orderCount());
+        assertEquals(0, itemCount());
     }
 
     @Test void historyIsIsolatedAndNewestFirst() throws Exception {
@@ -139,7 +146,7 @@ class OrderServiceTest {
         assertEquals(ErrorCode.FORBIDDEN, assertThrows(AppException.class, () -> f.orders.list(0)).getCode());
     }
 
-    @Test void twoConnectionsCompeteForLastUnitWithoutOverselling() throws Exception {
+    @Test void twoStoreInstancesCompeteForLastUnitWithoutOverselling() throws Exception {
         ProductDTO p = f.product("最后一件", 100, 1);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -148,7 +155,8 @@ class OrderServiceTest {
             ready.countDown();
             if (!start.await(5, TimeUnit.SECONDS)) throw new AssertionError("未开始并发下单");
             try {
-                buy(new OrderItemDTO(p.getId(), 1));
+                new OrderService(new OrderDao(new FileStore(f.store.getPath().toString())))
+                        .create(f.user.getId(), new CreateOrderRequest(Collections.singletonList(new OrderItemDTO(p.getId(), 1))));
                 return ErrorCode.OK;
             } catch (AppException e) {
                 return e.getCode();
@@ -168,8 +176,8 @@ class OrderServiceTest {
             assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
         }
         assertEquals(0, f.products.get(p.getId()).getStock());
-        assertEquals(1, scalar("SELECT count(*) FROM orders"));
-        assertEquals(1, scalar("SELECT count(*) FROM order_items"));
+        assertEquals(1, orderCount());
+        assertEquals(1, itemCount());
     }
 
     @Test void purchasedProductCannotBeDeleted() throws Exception {

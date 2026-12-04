@@ -8,8 +8,7 @@ import com.ascent.common.dto.RegisterRequest;
 import com.ascent.common.dto.UserDTO;
 import com.ascent.dao.UserDao;
 import com.ascent.dao.UserRecord;
-import com.ascent.db.Database;
-import com.ascent.db.SchemaInitializer;
+import com.ascent.store.FileStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * W1 登录/注册测试：真实 SQLite（临时文件），不是 mock。
+ * W1 登录/注册测试：真实的临时文件存储，不是 mock。
  */
 class AuthServiceTest {
 
@@ -36,9 +35,8 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        Database database = new Database(tempDir.resolve("auth-test.db").toString());
-        new SchemaInitializer(database).initialize();
-        userDao = new UserDao(database);
+        FileStore store = new FileStore(tempDir.resolve("auth-test.bin").toString());
+        userDao = new UserDao(store);
         authService = new AuthService(userDao);
     }
 

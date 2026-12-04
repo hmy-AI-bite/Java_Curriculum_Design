@@ -32,10 +32,10 @@ class ProductServiceTest {
         assertTrue(f.products.list(new ProductQuery("阿司", "保健药")).isEmpty());
     }
 
-    @Test void searchTreatsSqlAndWildcardsAsLiteralText() throws Exception {
+    @Test void searchTreatsSpecialCharactersAsLiteralText() throws Exception {
         f.product("normal", 1, 1);
         f.product("100%药", 1, 1);
-        assertTrue(f.products.list(new ProductQuery("' OR 1=1 --", null)).isEmpty());
+        assertTrue(f.products.list(new ProductQuery("不存在'--", null)).isEmpty());
         assertEquals(1, f.products.list(new ProductQuery("%", null)).size());
         assertTrue(f.products.list(new ProductQuery("_", null)).isEmpty());
     }
@@ -68,7 +68,7 @@ class ProductServiceTest {
         }
     }
 
-    @Test void legacyUpdateReturnsTheSpecActuallyKeptInDatabase() throws Exception {
+    @Test void legacyUpdateReturnsTheSpecActuallyKeptInFile() throws Exception {
         ProductDTO created = f.products.save(new ProductDTO(0, "旧接口商品", null, null, null,
                 100, 10, "西药", "280g"));
         // 旧客户端使用八参数构造器，不知道新增的 spec 字段。

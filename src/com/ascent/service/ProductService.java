@@ -6,10 +6,10 @@ import com.ascent.common.dto.ProductDTO;
 import com.ascent.common.dto.ProductQuery;
 import com.ascent.dao.ProductDao;
 
-import java.sql.SQLException;
+import java.io.IOException;
 import java.util.List;
 
-/** 商品业务校验和数据库异常转换；权限由请求入口统一检查，DAO 不接触客户端身份。 */
+/** 商品业务校验和文件读写异常转换；权限由请求入口统一检查，DAO 不接触客户端身份。 */
 public final class ProductService {
     private final ProductDao productDao;
 
@@ -21,7 +21,7 @@ public final class ProductService {
     public List<ProductDTO> list(ProductQuery query) throws AppException {
         try {
             return productDao.list(query);
-        } catch (SQLException e) {
+        } catch (IOException e) {
             throw new AppException(ErrorCode.SERVER_ERROR, "商品查询失败", e);
         }
     }
@@ -32,7 +32,7 @@ public final class ProductService {
         try {
             return productDao.find(id).orElseThrow(() ->
                     new AppException(ErrorCode.NOT_FOUND, "商品不存在"));
-        } catch (SQLException e) {
+        } catch (IOException e) {
             throw new AppException(ErrorCode.SERVER_ERROR, "商品查询失败", e);
         }
     }
@@ -46,7 +46,7 @@ public final class ProductService {
         try {
             return productDao.save(product).orElseThrow(() ->
                     new AppException(ErrorCode.NOT_FOUND, "商品不存在"));
-        } catch (SQLException e) {
+        } catch (IOException e) {
             throw new AppException(ErrorCode.SERVER_ERROR, "商品保存失败", e);
         }
     }
@@ -57,11 +57,7 @@ public final class ProductService {
         try {
             if (!productDao.delete(id)) throw new AppException(ErrorCode.NOT_FOUND, "商品不存在");
             return true;
-        } catch (SQLException e) {
-            // SQLite 约束错误；此 DELETE 唯一可能违反的是订单明细外键。
-            if (e.getErrorCode() == 19) {
-                throw new AppException(ErrorCode.VALIDATION, "商品已被订单引用，不能删除", e);
-            }
+        } catch (IOException e) {
             throw new AppException(ErrorCode.SERVER_ERROR, "商品删除失败", e);
         }
     }

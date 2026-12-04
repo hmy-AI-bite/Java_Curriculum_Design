@@ -1,76 +1,78 @@
 # AscentSys 药品销售管理系统（Java 课程设计）
 
-当前后端已完成 W2：Java 11 + Socket + SQLite，支持认证、商品查询与管理、事务下单及本人订单查询。
-前端 UI 未修改，也未合并独立的 `deliverable/frontend-v2` 分支；后端已经兼容该分支的 v2 协议。
+按课程最新要求，后端使用 **Java 文件持久化**，不使用 SQL、JDBC 或数据库驱动。
+运行时只依赖 Java 标准库；JUnit 仅用于测试。前端和通信接口保持原样。
 
-## 构建和运行
+## 构建与运行
 
 ```bash
-mvn test
+mvn clean test
 mvn package
 java -jar target/ascent-server-1.0.0-SNAPSHOT-all.jar
 ```
 
-在项目根目录启动。服务端只监听 `127.0.0.1:5150`。
-终端等待连接是正常状态：这是供 Swing 客户端使用的 Java Socket 服务，浏览器无法打开网页。
-`*-all.jar` 包含 SQLite 等运行依赖；不带 `-all` 的 jar 是普通 jar。
-也可以在 IDE 里运行 `com.ascent.server.ServerMain`。
+在项目根目录运行。入口 `com.ascent.server.ServerMain`，仅监听 `127.0.0.1:5150`。
+这是供 Swing 客户端连接的 Java Socket 服务，浏览器不能直接打开网页。
+配置在 `src/resources/app.properties`，修改配置后重新打包。
 
-启动会自动建表、兼容升级 W1 数据库、导入旧 UTF-8 文本数据（对应表为空时）、确保管理员存在。
-数据保存在 `data/ascent.db`，不会提交到 Git。
-
-- 演示管理员：`admin / admin123`（仅当 admin 不存在时创建；已有账号不会被覆盖）。
-- 旧数据示例用户：`user1 / 1`。新注册用户仍要求 6–64 位密码。
-- `src/resources/app.properties` 配置端口、数据库和旧数据路径；修改后需重新打包。
-
-本机未配置 mvn 时可使用 IntelliJ 自带 Maven：
+本机未配置 mvn 时：
 
 ```powershell
 & 'D:/IDEA/IntelliJ IDEA 2026.2.3/plugins/maven-plugin/lib/maven3/bin/mvn.cmd' '-Dmaven.repo.local=I:/AscentSys/.m2/repository' package
 ```
 
-## 已完成
+演示管理员首次自动创建：`admin / admin123`；已有用户不会被覆盖。
+旧文本里的 `user1 / 1` 可以登录，新注册密码仍要求 6–64 位。
 
-- Maven Java 11 / UTF-8 构建、可执行服务端 fat jar。
-- SQLite 四张表、外键约束、索引及可重复的 W1 表结构升级。
-- 旧文本数据迁移、价格存分、规格与初始库存分别保存。
-- PBKDF2 + 随机盐；登录、注册、默认管理员。
-- 商品列表、分类过滤、名称/CAS/分子式搜索、详情。
-- 管理员商品新增、更新、删除；禁止删除已被订单引用的商品。
-- 下单时从数据库读取名称和单价，合并重复商品，校验正数量及金额溢出。
-- 同一事务扣库存、写订单及明细，失败整单回滚，支持并发库存竞争。
-- 本人订单查询、下单名称和单价快照。
-- 两种协议共用同一业务层：主线 Request/Response，以及前端 v2 的 int + Result/token。
-- JUnit 覆盖认证、商品、事务回滚、并发、权限、数据库升级和真实 Socket 通信。
-
-## 目录
+## 当前架构
 
 ```text
-src/com/ascent/common/    主线协议、DTO、数字错误码
-src/com/ascent/shared/    原样引入的前端 v2 共享契约
-src/com/ascent/server/    启动、双协议分发、连接会话、token 会话
-src/com/ascent/service/   AuthService / ProductService / OrderService
-src/com/ascent/dao/       UserDao / ProductDao / OrderDao
-src/com/ascent/db/        SQLite 连接、表结构升级、旧数据迁移
-src/com/ascent/ui/        旧 Swing 界面（本次未修改，不参与 Maven 构建）
-src/com/ascent/bean/      旧实体（保留）
-src/com/ascent/util/      旧客户端通信和购物车（保留）
-test/com/ascent/          真实 SQLite 与 Socket 测试
+Swing 客户端
+  → SocketServer / ClientHandler（TCP 对象流）
+  → RequestDispatcher / V2Dispatcher（分发与权限）
+  → AuthService / ProductService / OrderService（业务规则）
+  → UserDao / ProductDao / OrderDao（集合访问）
+  → FileStore / StoreState（文件锁、对象序列化、整份原子替换）
+  → data/ascent-store.bin
 ```
 
-## 前后端联调
+- `common`：主线 Request/Response、DTO、数字错误码。
+- `shared`：前端 v2 的 Result/token 契约，原样兼容。
+- `server`：启动、连接管理、协议识别、会话与鉴权。
+- `service`：登录注册、密码哈希、商品校验、订单规则。
+- `dao`：用 Map/List 查询和修改用户、商品、订单。
+- `store`：Java 标准文件读写、完整快照校验、首次文本导入。
+- `test/com/ascent`：业务、重启、写盘失败、并发、权限和真实 Socket 测试。
 
-- 主线旧 Swing 客户端仍使用更早的裸数据协议，不能直接连接现在的服务端。
-- 独立分支 `deliverable/frontend-v2`（参考提交 `4512171`）已实现新客户端；本次仅引入其 `shared` 包，没有合入 UI、客户端控制器或 MockServer。
-- 新前端运行真实后端时应连接 `ServerMain`，不要同时启动占用同一端口的 MockServer。
-- 前端 v2 的共享类、操作码及序列化版本保持原样，不需要为了本次后端修改 UI。
-- 接口参数、鉴权、错误码映射和兼容差异见 [W2 接口说明](docs/api-w2.md)。
+## 数据如何保存
 
-## 后续工作
+运行数据是 `data/ascent-store.bin`，由 ObjectOutputStream 写入用户、商品和订单集合。
+每次修改都在独占锁中读取最新数据、完成校验，再写入同目录临时文件，flush 并落盘后原子替换。
+库存和订单在同一份文件中保存，因此失败不会只扣库存而没有订单。
+上一次完整快照保留为 `ascent-store.bin.bak`；损坏文件会报错，不会静默清空。
 
-- 与前端同学合并既有前端分支并完成界面演示，调整客户端构建与启动脚本。
-- 按实际选择扩展订单状态等功能，准备 PPT 与每人的答辩内容。
-- 当前 fat jar 入口为后端，不包含可运行的 Swing 界面；统一 server/client Launcher 留待整合阶段。
+首次启动从原项目 UTF-8 文本 `product.db`、`user.db` 导入；这两个文件虽以 .db 结尾，实际是逗号分隔文本。
+导入完成标记会持久化，清空商品后重启也不会重复导入。
+密码仍保存 PBKDF2 哈希和随机盐，不保存明文。
 
-详细实现与验收说明：[W2 后端说明](docs/backend-w2.md)。
-[W1 后端说明](docs/backend-w1.md)保留为历史记录，当前状态以 W2 为准。
+`data/`（含个人运行数据和备份）、`target/` 不提交到 Git，也不应作为课程源码一起打包。
+旧版数据不会被新程序读取；若发现旧数据且新文件不存在，服务端提示先迁移，防止丢失已有账号和库存。
+
+## 已完成的功能
+
+- 注册、登录、用户与管理员权限。
+- 商品分类查询、名称/CAS/分子式搜索、详情、管理员新增/修改/删除。
+- 下单数量校验、重复商品合并、服务端重新计算价格、库存不足整单回滚。
+- 并发库存竞争防超卖，保存失败不发布修改。
+- 本人订单查询，保留下单名称和单价快照。
+- 两种协议共用同一业务层，规格和金额字段不变。
+- 可执行后端 jar，不需要额外安装任何数据库。
+
+## 前端与交付状态
+
+前端 UI 未修改，`deliverable/frontend-v2` 尚未合并。后端继续兼容其共享类和操作码。
+主线 `ui/bean/util` 仍是旧客户端，暂不参与 Maven 编译。
+运行前端 v2 时连接本服务，不要同时启动占用同一端口的 MockServer。
+
+接口和兼容规则：[API 说明](docs/api-w2.md)。
+文件存储设计、备份和验收：[文件版后端说明](docs/backend-file-store.md)。
