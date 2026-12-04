@@ -33,16 +33,20 @@ public final class V2Dispatcher {
     private final ProductService products;
     private final OrderService orders;
     private final TokenSessions sessions;
+    private final CustomerOperations customerOperations;
 
-    public V2Dispatcher(AuthService auth, ProductService products, OrderService orders, TokenSessions sessions) {
+    public V2Dispatcher(AuthService auth, ProductService products, OrderService orders, TokenSessions sessions, CustomerOperations customerOperations) {
         this.auth = auth;
         this.products = products;
         this.orders = orders;
         this.sessions = sessions;
+        this.customerOperations = customerOperations;
     }
 
     /** -1 表示未知操作；不能猜测其参数数量，Handler 返回错误后关闭连接。 */
     public static int payloadCount(int op) {
+        int business = CustomerOperations.commonOp(op);
+        if (business >= 0) return CustomerOperations.hasPayload(business) ? 2 : 1;
         switch (op) {
             case Protocol.OP_GET_CATEGORIES:
             case Protocol.OP_GET_ALL_PRODUCTS: return 0;
@@ -79,7 +83,11 @@ public final class V2Dispatcher {
                 }
             }
             Object data;
-            switch (op) {
+            int business = CustomerOperations.commonOp(op);
+            if (business >= 0) {
+                data = customerOperations.invoke(business, args.length == 2 ? args[1] : null, user);
+                if (data instanceof OrderDTO) data = order((OrderDTO) data);
+            } else switch (op) {
                 case Protocol.OP_GET_CATEGORIES:
                     TreeSet<String> categories = new TreeSet<>();
                     for (ProductDTO p : products.list(null)) {
@@ -172,6 +180,7 @@ public final class V2Dispatcher {
     private static OrderDto order(OrderDTO o) {
         OrderDto dto = new OrderDto();
         dto.setId(Math.toIntExact(o.getId()));
+        dto.setStatus(o.getStatus());
         dto.setUserId(Math.toIntExact(o.getUserId()));
         // 时间 + 文件记录递增主键：稳定且唯一，避免只用毫秒时间时发生碰撞。
         dto.setOrderNo(o.getCreatedAt().replaceAll("[- :T]", "") + "-" + o.getId());
@@ -213,7 +222,8 @@ public final class V2Dispatcher {
         switch (e.getCode()) {
             case com.ascent.common.ErrorCode.AUTH_FAILED: return ErrorCode.AUTH_FAILED;
             case com.ascent.common.ErrorCode.FORBIDDEN: return ErrorCode.PERMISSION_DENIED;
-            case com.ascent.common.ErrorCode.NOT_FOUND: return ErrorCode.PRODUCT_NOT_FOUND;
+            case com.ascent.common.ErrorCode.NOT_FOUND:
+                return CustomerOperations.commonOp(op) >= 0 ? ErrorCode.NOT_FOUND : ErrorCode.PRODUCT_NOT_FOUND;
             case com.ascent.common.ErrorCode.STOCK_NOT_ENOUGH: return ErrorCode.STOCK_NOT_ENOUGH;
             case com.ascent.common.ErrorCode.SERVER_ERROR: return ErrorCode.DB_ERROR;
             default:

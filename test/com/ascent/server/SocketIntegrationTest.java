@@ -137,6 +137,42 @@ class SocketIntegrationTest {
         }
     }
 
+    @Test void v21SocketCompletesSavedCartRefundAndSupportAcrossConnections() throws Exception {
+        ProductDTO p = f.product("商品", 199, 5);
+        try (LoopbackServer server = new LoopbackServer(); Wire buyer = new Wire(server.port(), false);
+             Wire admin = new Wire(server.port(), false)) {
+            String token = ((LoginResult) buyer.v2(Protocol.OP_LOGIN, "alice", "secret123").getData()).getToken();
+            String adminToken = ((LoginResult) admin.v2(Protocol.OP_LOGIN, "admin", "secret123").getData()).getToken();
+            assertTrue(buyer.v2(Protocol.OP_SET_CART_ITEM, token, new OrderItemDTO(p.getId(), 2)).isOk());
+            try (Wire reopened = new Wire(server.port(), false)) {
+                List<?> cart = (List<?>) reopened.v2(Protocol.OP_GET_CART, token).getData();
+                assertEquals(2, ((CartLineDTO) cart.get(0)).getQuantity());
+            }
+            OrderDto order = (OrderDto) buyer.v2(Protocol.OP_CHECKOUT_CART, token).getData();
+            assertEquals(new BigDecimal("3.98"), order.getTotalAmount());
+            assertEquals("CREATED", order.getStatus());
+            assertTrue(((List<?>) buyer.v2(Protocol.OP_GET_CART, token).getData()).isEmpty());
+            RefundDTO refund = (RefundDTO) buyer.v2(Protocol.OP_APPLY_REFUND, token,
+                    new RefundRequest(order.getId(), "售后退款")).getData();
+            assertEquals(1, ((List<?>) admin.v2(Protocol.OP_ADMIN_LIST_REFUNDS, adminToken).getData()).size());
+            assertTrue(admin.v2(Protocol.OP_ADMIN_REVIEW_REFUND, adminToken,
+                    new RefundReviewRequest(refund.getId(), true, "通过")).isOk());
+            OrderDto history = (OrderDto) ((List<?>) buyer.v2(Protocol.OP_LIST_ORDERS, token).getData()).get(0);
+            assertEquals("REFUNDED", history.getStatus());
+            TicketDTO ticket = (TicketDTO) buyer.v2(Protocol.OP_OPEN_TICKET, token,
+                    new OpenTicketRequest(order.getId(), "售后咨询", "退款进度？")).getData();
+            assertTrue(admin.v2(Protocol.OP_REPLY_TICKET, adminToken,
+                    new TicketReplyRequest(ticket.getId(), "已经处理")).isOk());
+            assertEquals(1, ((List<?>) admin.v2(Protocol.OP_ADMIN_LIST_TICKETS, adminToken).getData()).size());
+            TicketDTO closed = (TicketDTO) buyer.v2(Protocol.OP_CLOSE_TICKET, token, ticket.getId()).getData();
+            assertEquals("CLOSED", closed.getStatus());
+            assertEquals(2, closed.getMessages().size());
+            assertEquals(ErrorCode.VALIDATION_ERROR, buyer.v2(Protocol.OP_SET_CART_ITEM, token, "wrong").getErrorCode());
+            assertTrue(buyer.v2(Protocol.OP_GET_CART, token).isOk());
+            assertEquals(5, f.products.get(p.getId()).getStock());
+        }
+    }
+
     private final class LoopbackServer implements AutoCloseable {
         private final SocketServer server = new SocketServer(0, f.dispatcher, f.v2);
         private final ExecutorService pool = Executors.newSingleThreadExecutor();

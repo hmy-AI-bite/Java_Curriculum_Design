@@ -31,6 +31,9 @@ public final class ErrorCode {
 	/** 商品不存在。 */
 	public static final String PRODUCT_NOT_FOUND = "PRODUCT_NOT_FOUND";
 
+	/** 新业务资源不存在，或不属于当前用户。 */
+	public static final String NOT_FOUND = "NOT_FOUND";
+
 	/** 库存不足。 */
 	public static final String STOCK_NOT_ENOUGH = "STOCK_NOT_ENOUGH";
 

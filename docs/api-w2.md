@@ -1,11 +1,12 @@
 # W2 接口与兼容说明
 
-更新：2026-12-04，持久化已替换为 Java 文件读写，通信接口不变。
+更新：2026-12-04，持久化已替换为 Java 文件读写，原接口继续兼容；新增业务接口见 [购物车、售后退款与客服](api-business.md)。
 
 原接口基线：2026-11-23。后端同步基线为 `main@7b2b35b`；前端 v2 契约来源为
 `origin/deliverable/frontend-v2@4512171`，该提交的 `src/com/ascent/shared` 原样引入。
 未合入前端 UI、控制器或 MockServer。本文说明真实文件存储后端的行为。
-本次 shared 仅更新持久化描述的中文注释，字段、方法、操作码及序列化版本均未改变。
+shared 已追加 2.1 业务操作码、NOT_FOUND 错误码及 OrderDto.status/getStatus()/setStatus()；
+原字段、构造器、操作码及 serialVersionUID=1 保留。前端 UI 和控制器未修改。
 
 ## 1. 两种协议
 
@@ -17,7 +18,7 @@
 | 前端 shared v2 | `writeInt(op)`，随后依次 `writeObject` 参数 | `Result<T>`，字符串 errorCode | 显式 token，可跨连接 |
 
 双方先创建 ObjectOutputStream、flush，再创建 ObjectInputStream。每次发送前 reset 对象流缓存，随后写请求并 flush。
-每个连接串行请求、串行读取响应。两套错误码及 DTO 不能混用。
+每个连接串行请求、串行读取响应。两套响应信封和错误码不能混用；2.1 新增接口明确复用部分 common DTO，类型见新增接口表。
 
 连接握手限时 5 秒，后续读取连续空闲 5 分钟后关闭；最多同时处理 64 个长连接，
 超过上限的新连接会立即关闭，客户端应稍后重试。v2 重连后可继续使用未过期的 token；
@@ -76,7 +77,7 @@ common 的身份绑定连接，重新连接需要重新登录。服务端停服�
 
 ## 3. 前端 shared v2 接口
 
-`Protocol.VERSION` 仍为 2.0，shared 包的字段、操作码、构造器和序列化版本没有改动。
+`Protocol.VERSION` 为 2.1，向下兼容原 2.0 接口。OrderDto 增加 status 字段，其余既有字段、操作码、构造器和序列化版本保留。
 参数均由 writeObject 写出，302 的商品 ID 也应为装箱 Integer。
 
 | op | 参数顺序 | Result.data | 权限 |
@@ -97,7 +98,7 @@ v2 的金额为 BigDecimal 元，后端精确转换为 long 分；管理员传�
 不会静默舍入。CartItemDto 的名称/单价完全忽略，仅取 ID 和数量。OrderLineDto 返回文件持久化的名称和单价快照。
 
 token 由服务端生成，空/伪造/过期 token 返回 UNAUTHENTICATED。有效期两小时，成功的需鉴权请求滑动续期。
-关闭 Socket 不登出，服务重启后全部 token 失效。普通用户即使持有合法 token，也不能调用300–302。
+关闭 Socket 不登出，服务重启后全部 token 失效。普通用户即使持有合法 token，也不能调用管理操作（300–302、310–311、320）。
 
 已知操作发生业务失败仍保持连接，后续请求可继续。未知操作因为无法判断参数长度，返回 UNKNOWN_OP 后关闭连接。
 如果帧缺少参数或对象流已损坏，会关闭连接；不能将损坏的流当成可恢复的业务失败。
@@ -111,7 +112,9 @@ token 由服务端生成，空/伪造/过期 token 返回 UNAUTHENTICATED。有�
 | 参数非法、金额溢出、删除已被订单引用的商品 | VALIDATION_ERROR |
 | 商品不存在 | PRODUCT_NOT_FOUND |
 | 库存不足 | STOCK_NOT_ENOUGH |
-| 空购物车 | EMPTY_CART |
+| 原 200 接口空购物车 | EMPTY_CART |
+| 新 213 接口空购物车/重复退款审核/工单已关闭 | VALIDATION_ERROR |
+| 新业务资源不存在或不属于本人 | NOT_FOUND |
 | 文件读写异常 | DB_ERROR |
 | 未知操作码 | UNKNOWN_OP |
 | 其他未预期异常 | INTERNAL_ERROR |
@@ -119,7 +122,7 @@ token 由服务端生成，空/伪造/过期 token 返回 UNAUTHENTICATED。有�
 ### 当前实现与前端契约的对应
 
 1. 数据使用 Java 标准库对象序列化，不使用数据库。UserDto.authority 由服务端 Role 转换，structure 对应 image。
-2. v2 金额仍为 BigDecimal 元，主线金额仍为 long 分，字段和操作码均不变。
+2. 既有 v2 商品/订单金额仍为 BigDecimal 元；新增退款和购物车复用的 common DTO 金额为 long 分，详见新文档。
 3. 订单号仍为 yyyyMMddHHmmss-ID，createdAt 仍为 ISO 本地时间字符串。
 4. 密码继续保存 PBKDF2 哈希和独立随机盐；文本导入仍使用 UTF-8。
 5. v2 的 DB_ERROR 名称为兼容现有前端保留，现在表示文件访问错误。
@@ -160,4 +163,4 @@ out.flush();
 Result<?> history = (Result<?>) in.readObject();
 ```
 
-本阶段没有新增支付、取消订单、物流或登出操作。下单没有请求幂等键；网络超时后先查本人订单确认结果，避免自动重试产生重复订单。
+新增购物车、售后退款、客服工单见 [业务扩展接口](api-business.md)。没有新增真实支付、物流或登出操作。下单没有请求幂等键；网络超时后先查本人订单确认结果，避免自动重试产生重复订单。

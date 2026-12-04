@@ -32,6 +32,45 @@ public final class OpCode {
     /** 管理员删除商品：payload = Integer 或 Long productId，data = Boolean */
     public static final int ADMIN_DELETE_PRODUCT = 31;
 
+    /** 查看本人购物车；详见 docs/api-business.md。 */
+    public static final int GET_CART = 40;
+
+    /** 设置购物车商品绝对数量；零表示删除；详见 docs/api-business.md。 */
+    public static final int SET_CART_ITEM = 41;
+
+    /** 清空本人购物车；详见 docs/api-business.md。 */
+    public static final int CLEAR_CART = 42;
+
+    /** 整车结算并清空；详见 docs/api-business.md。 */
+    public static final int CHECKOUT_CART = 43;
+
+    /** 申请整单售后退款；详见 docs/api-business.md。 */
+    public static final int APPLY_REFUND = 50;
+
+    /** 查看本人售后记录；详见 docs/api-business.md。 */
+    public static final int LIST_REFUNDS = 51;
+
+    /** 管理员查看全部售后；详见 docs/api-business.md。 */
+    public static final int ADMIN_LIST_REFUNDS = 52;
+
+    /** 管理员审核退款；详见 docs/api-business.md。 */
+    public static final int ADMIN_REVIEW_REFUND = 53;
+
+    /** 创建客服工单；详见 docs/api-business.md。 */
+    public static final int OPEN_TICKET = 60;
+
+    /** 查看本人客服工单；详见 docs/api-business.md。 */
+    public static final int LIST_TICKETS = 61;
+
+    /** 本人或管理员回复工单；详见 docs/api-business.md。 */
+    public static final int REPLY_TICKET = 62;
+
+    /** 本人或管理员关闭工单；详见 docs/api-business.md。 */
+    public static final int CLOSE_TICKET = 63;
+
+    /** 管理员查看全部工单；详见 docs/api-business.md。 */
+    public static final int ADMIN_LIST_TICKETS = 64;
+
     private OpCode() {
         // 工具类不允许实例化
     }

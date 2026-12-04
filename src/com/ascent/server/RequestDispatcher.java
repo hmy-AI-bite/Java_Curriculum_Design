@@ -33,11 +33,13 @@ public final class RequestDispatcher {
     private final AuthService authService;
     private final ProductService productService;
     private final OrderService orderService;
+    private final CustomerOperations customerOperations;
 
-    public RequestDispatcher(AuthService authService, ProductService productService, OrderService orderService) {
+    public RequestDispatcher(AuthService authService, ProductService productService, OrderService orderService, CustomerOperations customerOperations) {
         this.authService = authService;
         this.productService = productService;
         this.orderService = orderService;
+        this.customerOperations = customerOperations;
     }
 
     public Response dispatch(Request request, ClientSession session) {
@@ -46,6 +48,10 @@ public final class RequestDispatcher {
         }
 
         try {
+            if (CustomerOperations.supports(request.getOp())) {
+                requireLogin(session);
+                return Response.ok(customerOperations.invoke(request.getOp(), request.getPayload(), session.getUser()));
+            }
             switch (request.getOp()) {
                 case OpCode.LOGIN:
                     return handleLogin(request.getPayload(), session);

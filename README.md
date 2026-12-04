@@ -1,7 +1,7 @@
 # AscentSys 药品销售管理系统（Java 课程设计）
 
 按课程最新要求，后端使用 **Java 文件持久化**，不使用 SQL、JDBC 或数据库驱动。
-运行时只依赖 Java 标准库；JUnit 仅用于测试。前端和通信接口保持原样。
+运行时只依赖 Java 标准库；JUnit 仅用于测试。前端 UI 未改，原接口继续兼容，新增业务接口见下方文档。
 
 ## 构建与运行
 
@@ -30,23 +30,24 @@ java -jar target/ascent-server-1.0.0-SNAPSHOT-all.jar
 Swing 客户端
   → SocketServer / ClientHandler（TCP 对象流）
   → RequestDispatcher / V2Dispatcher（分发与权限）
-  → AuthService / ProductService / OrderService（业务规则）
-  → UserDao / ProductDao / OrderDao（集合访问）
-  → FileStore / StoreState（文件锁、对象序列化、整份原子替换）
+  ├→ AuthService / ProductService / OrderService → UserDao / ProductDao / OrderDao
+  └→ CustomerOperations → CartService / RefundService / SupportService
+    → FileStore / StoreState（文件锁、对象序列化、整份原子替换）
   → data/ascent-store.bin
 ```
 
 - `common`：主线 Request/Response、DTO、数字错误码。
 - `shared`：前端 v2 的 Result/token 契约，原样兼容。
 - `server`：启动、连接管理、协议识别、会话与鉴权。
-- `service`：登录注册、密码哈希、商品校验、订单规则。
+- `service`：登录注册、密码哈希、商品、订单、购物车结算、售后退款、客服工单。
+  原业务保留 DAO；跨购物车/订单/库存和退款的业务直接共用 FileStore 事务，避免嵌套锁和拆开提交。
 - `dao`：用 Map/List 查询和修改用户、商品、订单。
 - `store`：Java 标准文件读写、完整快照校验、首次文本导入。
 - `test/com/ascent`：业务、重启、写盘失败、并发、权限和真实 Socket 测试。
 
 ## 数据如何保存
 
-运行数据是 `data/ascent-store.bin`，由 ObjectOutputStream 写入用户、商品和订单集合。
+运行数据是 `data/ascent-store.bin`，由 ObjectOutputStream 写入用户、商品、订单、购物车、退款记录和客服工单集合。
 每次修改都在独占锁中读取最新数据、完成校验，再写入同目录临时文件，flush 并落盘后原子替换。
 库存和订单在同一份文件中保存，因此失败不会只扣库存而没有订单。
 上一次完整快照保留为 `ascent-store.bin.bak`；损坏文件会报错，不会静默清空。
@@ -65,14 +66,20 @@ Swing 客户端
 - 下单数量校验、重复商品合并、服务端重新计算价格、库存不足整单回滚。
 - 并发库存竞争防超卖，保存失败不发布修改。
 - 本人订单查询，保留下单名称和单价快照。
-- 两种协议共用同一业务层，规格和金额字段不变。
+- 按用户保存购物车、修改数量、移除、清空和整车结算；失败保留原购物车。
+- 整单售后申请、管理员批准/拒绝、状态追踪、金额快照；退款批准与恢复库存原子保存，重复审核不重复恢复。
+- 客服工单创建、关联本人订单、用户/管理员回复和关闭，保存完整对话。
+- 两种协议共用业务层；新接口已接入两种帧格式，旧接口继续兼容。
 - 可执行后端 jar，不需要额外安装任何数据库。
 
 ## 前端与交付状态
 
-前端 UI 未修改，`deliverable/frontend-v2` 尚未合并。后端继续兼容其共享类和操作码。
+前端 UI 未修改，`deliverable/frontend-v2` 尚未合并。后端继续兼容其原有共享类和操作码。
+新功能已完成后端接口，前端仍需增加对应入口并同步共享类；现在不会自动出现新页面。
+退款为课程演示的状态与库存记账，不进行真实资金支付；客服采用异步工单。
 主线 `ui/bean/util` 仍是旧客户端，暂不参与 Maven 编译。
 运行前端 v2 时连接本服务，不要同时启动占用同一端口的 MockServer。
 
 接口和兼容规则：[API 说明](docs/api-w2.md)。
+新增 13 个操作及 DTO、状态流转、联调说明：[购物车/售后退款/客服接口](docs/api-business.md)。
 文件存储设计、备份和验收：[文件版后端说明](docs/backend-file-store.md)。
