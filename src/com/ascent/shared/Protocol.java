@@ -13,12 +13,12 @@ package com.ascent.shared;
  * </p>
  *
  * @author ascent
- * @version 2.2
+ * @version 2.3
  */
 public final class Protocol {
 
 	/** 协议版本，写进日志和文档，便于排查两端不一致。 */
-	public static final String VERSION = "2.2";
+	public static final String VERSION = "2.3";
 
 	/** 默认服务器地址。 */
 	public static final String DEFAULT_HOST = "localhost";
@@ -128,6 +128,18 @@ public final class Protocol {
 	/** 管理员回复评价；帧与 DTO 见 docs/api-priority.md。 */
 	public static final int OP_ADMIN_REPLY_REVIEW = 330;
 
+	/** 设置商品库存预警阈值；见 docs/api-priority.md。 */
+	public static final int OP_ADMIN_SET_STOCK_THRESHOLD = 340;
+
+	/** 查询当前缺货与低库存商品；见 docs/api-priority.md。 */
+	public static final int OP_ADMIN_LIST_STOCK_ALERTS = 341;
+
+	/** 查询商品当前阈值和库存状态；见 docs/api-priority.md。 */
+	public static final int OP_ADMIN_GET_STOCK_STATUS = 342;
+
+	/** 查询订单退款记账统计与净销量排行；见 docs/api-priority.md。 */
+	public static final int OP_ADMIN_GET_STATISTICS = 350;
+
 	/** 工具类不允许实例化。 */
 	private Protocol() {
 	}
@@ -223,6 +235,10 @@ public final class Protocol {
 		case OP_GET_PRODUCT_REVIEWS: return "GET_PRODUCT_REVIEWS";
 		case OP_LIST_MY_REVIEWS: return "LIST_MY_REVIEWS";
 		case OP_ADMIN_REPLY_REVIEW: return "ADMIN_REPLY_REVIEW";
+		case OP_ADMIN_SET_STOCK_THRESHOLD: return "ADMIN_SET_STOCK_THRESHOLD";
+		case OP_ADMIN_LIST_STOCK_ALERTS: return "ADMIN_LIST_STOCK_ALERTS";
+		case OP_ADMIN_GET_STOCK_STATUS: return "ADMIN_GET_STOCK_STATUS";
+		case OP_ADMIN_GET_STATISTICS: return "ADMIN_GET_STATISTICS";
 		default:
 			return "UNKNOWN(" + opCode + ")";
 		}

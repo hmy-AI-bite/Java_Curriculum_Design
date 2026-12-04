@@ -31,7 +31,7 @@ Swing 客户端
   → SocketServer / ClientHandler（TCP 对象流）
   → RequestDispatcher / V2Dispatcher（分发与权限）
   ├→ AuthService / ProductService / OrderService → UserDao / ProductDao / OrderDao
-  └→ CustomerOperations → CartService / RefundService / SupportService / FulfillmentService / ReviewService
+  └→ CustomerOperations → CartService / RefundService / SupportService / FulfillmentService / ReviewService / InventoryService / StatisticsService
     → FileStore / StoreState（文件锁、对象序列化、整份原子替换）
   → data/ascent-store.bin
 ```
@@ -72,6 +72,8 @@ Swing 客户端
 - 整单售后申请、管理员批准/拒绝、状态追踪、金额快照；退款批准与恢复库存原子保存，重复审核不重复恢复。
 - 客服工单创建、关联本人订单、用户/管理员回复和关闭，保存完整对话。
 - 两种协议共用业务层；新接口已接入两种帧格式，旧接口继续兼容。
+- 按商品设置库存预警阈值，查询缺货和低库存商品，购买/退款后实时刷新。
+- 管理员按日期统计订单、退款、净订单金额及净销量排行；只读快照保证查询口径一致。
 - 可执行后端 jar，不需要额外安装任何数据库。
 
 ## 前端与交付状态
@@ -84,5 +86,7 @@ Swing 客户端
 
 接口和兼容规则：[API 说明](docs/api-w2.md)。
 新增 13 个操作及 DTO、状态流转、联调说明：[购物车/售后退款/客服接口](docs/api-business.md)。
-高优先级功能、状态及联调说明：[发货收货与评价](docs/api-priority.md)。
+高优先级功能、状态及联调说明：[发货收货、评价、库存预警与统计](docs/api-priority.md)。
 文件存储设计、备份和验收：[文件版后端说明](docs/backend-file-store.md)。
+
+最新后端协议为 2.3，新增接口与 DTO 见上述文档；完整回归 112 项测试通过。

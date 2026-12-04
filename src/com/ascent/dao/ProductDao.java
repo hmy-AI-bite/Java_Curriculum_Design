@@ -47,7 +47,9 @@ public final class ProductDao {
             boolean referenced = state.getOrders().values().stream().flatMap(o -> o.getItems().stream())
                     .anyMatch(item -> item.getProductId() == id);
             if (referenced) throw new AppException(ErrorCode.VALIDATION, "商品已被订单引用，不能删除");
-            return state.getProducts().remove(id) != null;
+            boolean removed = state.getProducts().remove(id) != null;
+            if (removed) state.getStockThresholds().remove(id); // 同一事务清除阈值，避免悬空引用。
+            return removed;
         });
     }
     private static boolean contains(String value, String keyword) {

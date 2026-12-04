@@ -24,6 +24,7 @@ public final class StoreState implements Serializable {
     private Map<Long, FulfillmentDTO> fulfillments = new LinkedHashMap<>();
     private Map<Long, java.util.List<OrderEventDTO>> orderEvents = new LinkedHashMap<>();
     private Map<Long, ReviewDTO> reviews = new LinkedHashMap<>();
+    private Map<Long, Integer> stockThresholds = new LinkedHashMap<>();
     private long reviewSequence;
     private long refundSequence;
     private long ticketSequence;
@@ -37,6 +38,7 @@ public final class StoreState implements Serializable {
         if (fulfillments == null) fulfillments = new LinkedHashMap<>();
         if (orderEvents == null) orderEvents = new LinkedHashMap<>();
         if (reviews == null) reviews = new LinkedHashMap<>();
+        if (stockThresholds == null) stockThresholds = new LinkedHashMap<>();
     }
     public Map<Long, Map<Long, Integer>> getCarts() { return carts; }
     public Map<Long, RefundDTO> getRefunds() { return refunds; }
@@ -45,6 +47,7 @@ public final class StoreState implements Serializable {
     public long nextTicketId() { return ticketSequence = Math.incrementExact(ticketSequence); }
     public Map<Long, FulfillmentDTO> getFulfillments() { return fulfillments; }
     public Map<Long, java.util.List<OrderEventDTO>> getOrderEvents() { return orderEvents; }
+    public Map<Long, Integer> getStockThresholds() { return stockThresholds; }
     public Map<Long, ReviewDTO> getReviews() { return reviews; }
     public long nextReviewId() { return reviewSequence = Math.incrementExact(reviewSequence); }
 
@@ -161,7 +164,9 @@ public final class StoreState implements Serializable {
     }
     /** 核对发货状态、评价购买凭据和事件链，防止保存互相矛盾的快照。 */
     private void validatePriorityData() throws IOException {
-        require(fulfillments != null && orderEvents != null && reviews != null, "新业务集合无效");
+        require(fulfillments != null && orderEvents != null && reviews != null && stockThresholds != null, "新业务集合无效");
+        for (Map.Entry<Long, Integer> e : stockThresholds.entrySet())
+            require(products.containsKey(e.getKey()) && e.getValue() != null && e.getValue() >= 0, "库存阈值无效");
         Map<Long, String> baseStatuses = new LinkedHashMap<>();
         for (RefundDTO r : refunds.values()) if ("PENDING".equals(r.getStatus()) || "APPROVED".equals(r.getStatus()))
             baseStatuses.put(r.getOrderId(), r.getPreviousOrderStatus());

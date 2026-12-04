@@ -95,6 +95,18 @@ public final class OpCode {
     /** 管理员回复评价；参数和返回值见 docs/api-priority.md。 */
     public static final int ADMIN_REPLY_REVIEW = 73;
 
+    /** 设置商品库存预警阈值；见 docs/api-priority.md。 */
+    public static final int ADMIN_SET_STOCK_THRESHOLD = 80;
+
+    /** 查询当前缺货与低库存商品；见 docs/api-priority.md。 */
+    public static final int ADMIN_LIST_STOCK_ALERTS = 81;
+
+    /** 查询商品当前阈值和库存状态；见 docs/api-priority.md。 */
+    public static final int ADMIN_GET_STOCK_STATUS = 82;
+
+    /** 查询订单退款记账统计与净销量排行；见 docs/api-priority.md。 */
+    public static final int ADMIN_GET_STATISTICS = 90;
+
     private OpCode() {
         // 工具类不允许实例化
     }

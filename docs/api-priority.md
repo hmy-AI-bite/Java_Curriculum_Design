@@ -1,6 +1,7 @@
 # 高优先级功能接口与验收
 
-更新：2026-12-04。继续使用纯 Java 文件存储，前端 UI 未修改。
+更新：2026-12-04。当前协议为 **2.3**，继续使用纯 Java 文件存储，前端 UI 未修改。
+2.2 增加发货收货与评价，2.3 增加库存预警与统计；兼容原有接口。
 
 ## 发货收货与评价：协议 2.2
 
@@ -90,3 +91,62 @@ v2 分别为 UNAUTHENTICATED/PERMISSION_DENIED、VALIDATION_ERROR、NOT_FOUND、
 评分计算、分页边界、并发改评不重复、写盘失败回滚、重启及旧文件兼容，并通过真实 Socket 跨协议联调。
 
 第一阶段执行 `mvn test package`：95 项测试通过，0 失败、0 错误、0 跳过，可执行 jar 打包成功。
+
+## 库存预警与统计：协议 2.3
+
+以下接口均为管理员权限，在服务端再次核验文件中的角色。DTO 位于 `common.dto`，金额为 long 分。
+
+| 常量名 | common op | v2 op | 业务参数 | 返回值 |
+|---|---:|---:|---|---|
+| ADMIN_SET_STOCK_THRESHOLD | 80 | 340 | StockThresholdRequest | StockAlertDTO |
+| ADMIN_LIST_STOCK_ALERTS | 81 | 341 | 无 | List&lt;StockAlertDTO&gt; |
+| ADMIN_GET_STOCK_STATUS | 82 | 342 | Integer/Long productId | StockAlertDTO |
+| ADMIN_GET_STATISTICS | 90 | 350 | StatisticsQuery 或 null | StatisticsDTO |
+
+v2 340/342/350 发送 `int op`、token、业务参数三个值；341 只发 op 和 token。
+**350 使用默认查询时仍须显式 writeObject(null)，不能省略第二个对象参数。** common 无业务参数时传 null。
+
+| DTO | 字段及构造顺序 |
+|---|---|
+| StockThresholdRequest | long productId, int threshold |
+| StockAlertDTO | ProductDTO product, int threshold, String level |
+| StatisticsQuery | String fromDate/toDate, int topLimit |
+| ProductSalesDTO | long productId, String productName, long orderedQuantity/orderAmountCents/refundedQuantity/refundAmountCents/netQuantity/netAmountCents |
+| StatisticsDTO | String fromDate/toDate, long orderCount/orderAmountCents/refundedOrderCount/refundAmountCents/netOrderAmountCents/orderedQuantity/netQuantity/userCount/productCount/lowStockCount, Map&lt;String,Long&gt; statusCounts, List&lt;ProductSalesDTO&gt; topProducts |
+
+所有字段使用 getXxx()；集合为只读副本。
+
+### 库存规则
+
+- 未设置过阈值的商品默认 threshold=10，包括从旧文件读取的商品；阈值允许 0，不允许负数。
+- stock=0 为 OUT_OF_STOCK；stock>0 且 stock<=threshold 为 LOW_STOCK；其余为 NORMAL。
+- 设置阈值不修改库存。340、342 可返回 NORMAL 商品；341 只返回缺货/低库存商品，按库存升序、商品 ID 升序排列。
+- 告警从同一份当前快照计算，不保存额外的告警状态；下单扣库存、退款恢复库存后查询会立即反映变化。
+- 商品删除时同一事务清理其阈值，重新新增商品不会继承被删除商品的设置；历史订单引用的商品仍不允许删除。
+- 阈值写盘失败时原设置和库存不变。
+
+### 统计口径
+
+- null 查询默认全部日期、前 10 名；fromDate/toDate 为有效 `yyyy-MM-dd`，null/空白为不限制，起止日均包含。
+- 起始日不能晚于结束日；topLimit 允许 1–50。无订单返回零值和空排行，状态数量固定包含五种订单状态。
+- **按订单创建日期选择订单群组**，统计其当前状态；不是按退款审核发生日期汇总的退款流水。
+- orderCount/orderAmountCents/orderedQuantity 包含选中群组的所有订单；只有当前 REFUNDED 的已批准整单退款才计入 refundedOrderCount/refundAmountCents 和退款商品数量。
+- 待审核、已拒绝申请不扣减。即使批准发生在查询日期范围外，只要原订单在群组内，该笔退款仍冲减原订单。
+- netOrderAmountCents=orderAmountCents-refundAmountCents；netQuantity=orderedQuantity-已退款商品数量。
+- 商品排行同时给出下单、退款和净数量/净金额；按净数量降序、净金额降序、商品 ID 升序排列，topLimit 只裁剪排行，不改变总计。
+- 数量和金额取订单明细快照，管理员后来改价不改历史统计；商品展示名称取当前商品名称。
+- **userCount、productCount、lowStockCount 为当前全局账号数、商品数、低库存商品数，不受订单日期范围影响**，账号数包含管理员。
+- 汇总在一次只读文件快照内完成，不修改主文件或备份。金额溢出返回 VALIDATION_ERROR/1003，不返回截断或错误总额。
+- 本项目没有真实支付结算，这些是课程订单记账数据，前端应标注“订单金额/净订单金额”，不要标为已到账营业收入。
+
+参数、权限、未找到和文件失败错误码沿用上述 2.2 约定。
+
+### 第二阶段验收
+
+执行 `mvn test package`：**112 项测试通过，0 失败、0 错误、0 跳过**，可执行 jar 打包成功。
+其中原 79 项继续通过，第一阶段新增 16 项，第二阶段新增 17 项。
+
+第二阶段覆盖默认/自定义阈值、缺货边界、阈值持久化、删除清理、下单/退款后的实时告警、写盘失败回滚；
+统计空数据、只读行为、快照价格、日期边界、退款群组归属、待审核/拒绝处理、排行与总计、权限及溢出。
+真实 Socket 验证跨协议设置阈值、购买触发告警、退款清除告警和统计冲减，并验证类型错误后下一帧可继续。
+运行包检查无 SQL 脚本、JDBC 引用或数据库驱动。

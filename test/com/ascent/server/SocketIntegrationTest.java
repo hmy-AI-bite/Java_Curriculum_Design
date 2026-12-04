@@ -199,6 +199,36 @@ class SocketIntegrationTest {
         }
     }
 
+    @Test void stockAlertsAndStatisticsRefreshAfterPurchaseAndRefundOverSockets() throws Exception {
+        ProductDTO p = f.product("商品", 199, 3);
+        try (LoopbackServer server = new LoopbackServer(); Wire admin = new Wire(server.port(), false);
+             Wire buyer = new Wire(server.port(), false)) {
+            String adminToken = ((LoginResult) admin.v2(Protocol.OP_LOGIN, "admin", "secret123").getData()).getToken();
+            assertTrue(admin.common(OpCode.LOGIN, new LoginRequest("admin", "secret123")).isOk());
+            assertTrue(buyer.common(OpCode.LOGIN, new LoginRequest("alice", "secret123")).isOk());
+            assertTrue(admin.v2(Protocol.OP_ADMIN_SET_STOCK_THRESHOLD, adminToken, new StockThresholdRequest(p.getId(), 1)).isOk());
+            assertTrue(((List<?>) admin.v2(Protocol.OP_ADMIN_LIST_STOCK_ALERTS, adminToken).getData()).isEmpty());
+            OrderDTO order = (OrderDTO) buyer.common(OpCode.CREATE_ORDER,
+                    new CreateOrderRequest(Collections.singletonList(new OrderItemDTO(p.getId(), 2)))).getData();
+            assertEquals(1, ((List<?>) admin.v2(Protocol.OP_ADMIN_LIST_STOCK_ALERTS, adminToken).getData()).size());
+            StatisticsDTO beforeRefund = (StatisticsDTO) admin.common(OpCode.ADMIN_GET_STATISTICS, null).getData();
+            assertEquals(1, beforeRefund.getOrderCount());
+            assertEquals(398, beforeRefund.getNetOrderAmountCents());
+            RefundDTO refund = (RefundDTO) buyer.common(OpCode.APPLY_REFUND, new RefundRequest(order.getId(), "申请退款")).getData();
+            assertTrue(admin.v2(Protocol.OP_ADMIN_REVIEW_REFUND, adminToken,
+                    new RefundReviewRequest(refund.getId(), true, "通过")).isOk());
+            StatisticsDTO afterRefund = (StatisticsDTO) admin.v2(Protocol.OP_ADMIN_GET_STATISTICS, adminToken, null).getData();
+            assertEquals(398, afterRefund.getRefundAmountCents());
+            assertEquals(0, afterRefund.getNetQuantity());
+            assertEquals(0, afterRefund.getNetOrderAmountCents());
+            assertEquals(com.ascent.common.ErrorCode.FORBIDDEN, buyer.common(OpCode.ADMIN_GET_STATISTICS, null).getCode());
+            assertEquals(ErrorCode.VALIDATION_ERROR, admin.v2(Protocol.OP_ADMIN_GET_STATISTICS, adminToken, "wrong").getErrorCode());
+            StockAlertDTO status = (StockAlertDTO) admin.v2(Protocol.OP_ADMIN_GET_STOCK_STATUS, adminToken, p.getId()).getData();
+            assertEquals("NORMAL", status.getLevel());
+            assertEquals(3, status.getProduct().getStock());
+        }
+    }
+
     private final class LoopbackServer implements AutoCloseable {
         private final SocketServer server = new SocketServer(0, f.dispatcher, f.v2);
         private final ExecutorService pool = Executors.newSingleThreadExecutor();

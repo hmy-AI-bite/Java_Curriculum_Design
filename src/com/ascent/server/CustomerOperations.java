@@ -12,9 +12,12 @@ public final class CustomerOperations {
     private final SupportService support;
     private final FulfillmentService fulfillment;
     private final ReviewService reviews;
-    public CustomerOperations(CartService carts, RefundService refunds, SupportService support, FulfillmentService fulfillment, ReviewService reviews) {
+    private final InventoryService inventory;
+    private final StatisticsService statistics;
+    public CustomerOperations(CartService carts, RefundService refunds, SupportService support, FulfillmentService fulfillment, ReviewService reviews, InventoryService inventory, StatisticsService statistics) {
         this.carts = carts; this.refunds = refunds; this.support = support;
         this.fulfillment = fulfillment; this.reviews = reviews;
+        this.inventory = inventory; this.statistics = statistics;
     }
     public static int commonOp(int v2) {
         switch (v2) {
@@ -39,6 +42,10 @@ public final class CustomerOperations {
             case Protocol.OP_GET_PRODUCT_REVIEWS: return OpCode.GET_PRODUCT_REVIEWS;
             case Protocol.OP_LIST_MY_REVIEWS: return OpCode.LIST_MY_REVIEWS;
             case Protocol.OP_ADMIN_REPLY_REVIEW: return OpCode.ADMIN_REPLY_REVIEW;
+            case Protocol.OP_ADMIN_SET_STOCK_THRESHOLD: return OpCode.ADMIN_SET_STOCK_THRESHOLD;
+            case Protocol.OP_ADMIN_LIST_STOCK_ALERTS: return OpCode.ADMIN_LIST_STOCK_ALERTS;
+            case Protocol.OP_ADMIN_GET_STOCK_STATUS: return OpCode.ADMIN_GET_STOCK_STATUS;
+            case Protocol.OP_ADMIN_GET_STATISTICS: return OpCode.ADMIN_GET_STATISTICS;
             default: return -1;
         }
     }
@@ -65,6 +72,10 @@ public final class CustomerOperations {
             case OpCode.GET_PRODUCT_REVIEWS:
             case OpCode.LIST_MY_REVIEWS:
             case OpCode.ADMIN_REPLY_REVIEW:
+            case OpCode.ADMIN_SET_STOCK_THRESHOLD:
+            case OpCode.ADMIN_LIST_STOCK_ALERTS:
+            case OpCode.ADMIN_GET_STOCK_STATUS:
+            case OpCode.ADMIN_GET_STATISTICS:
                 return true;
             default: return false;
         }
@@ -83,6 +94,9 @@ public final class CustomerOperations {
             case OpCode.SAVE_REVIEW:
             case OpCode.GET_PRODUCT_REVIEWS:
             case OpCode.ADMIN_REPLY_REVIEW:
+            case OpCode.ADMIN_SET_STOCK_THRESHOLD:
+            case OpCode.ADMIN_GET_STOCK_STATUS:
+            case OpCode.ADMIN_GET_STATISTICS:
                 return true;
             default: return false;
         }
@@ -117,6 +131,10 @@ public final class CustomerOperations {
             case OpCode.SAVE_REVIEW: return reviews.save(id, payload(payload, ReviewRequest.class));
             case OpCode.LIST_MY_REVIEWS: return reviews.mine(id);
             case OpCode.ADMIN_REPLY_REVIEW: return reviews.reply(id, payload(payload, ReviewReplyRequest.class));
+            case OpCode.ADMIN_SET_STOCK_THRESHOLD: return inventory.setThreshold(id, payload(payload, StockThresholdRequest.class));
+            case OpCode.ADMIN_LIST_STOCK_ALERTS: return inventory.alerts(id);
+            case OpCode.ADMIN_GET_STOCK_STATUS: return inventory.get(id, resourceId(payload));
+            case OpCode.ADMIN_GET_STATISTICS: return statistics.summarize(id, payload == null ? null : payload(payload, StatisticsQuery.class));
             default: throw new AppException(ErrorCode.NOT_IMPLEMENTED, "未知操作码");
         }
     }

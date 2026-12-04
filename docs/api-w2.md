@@ -5,7 +5,7 @@
 原接口基线：2026-11-23。后端同步基线为 `main@7b2b35b`；前端 v2 契约来源为
 `origin/deliverable/frontend-v2@4512171`，该提交的 `src/com/ascent/shared` 原样引入。
 未合入前端 UI、控制器或 MockServer。本文说明真实文件存储后端的行为。
-shared 已追加 2.1/2.2 业务操作码、NOT_FOUND 错误码及 OrderDto.status/getStatus()/setStatus()；
+shared 已追加 2.1/2.2/2.3 业务操作码、NOT_FOUND 错误码及 OrderDto.status/getStatus()/setStatus()；
 原字段、构造器、操作码及 serialVersionUID=1 保留。前端 UI 和控制器未修改。
 
 ## 1. 两种协议
@@ -77,7 +77,7 @@ common 的身份绑定连接，重新连接需要重新登录。服务端停服�
 
 ## 3. 前端 shared v2 接口
 
-`Protocol.VERSION` 为 2.2，向下兼容原 2.0 接口。OrderDto 增加 status 字段，其余既有字段、操作码、构造器和序列化版本保留。
+`Protocol.VERSION` 为 2.3，向下兼容原 2.0 接口。OrderDto 增加 status 字段，其余既有字段、操作码、构造器和序列化版本保留。
 参数均由 writeObject 写出，302 的商品 ID 也应为装箱 Integer。
 
 | op | 参数顺序 | Result.data | 权限 |
@@ -165,4 +165,4 @@ Result<?> history = (Result<?>) in.readObject();
 
 新增购物车、售后退款、客服工单见 [业务扩展接口](api-business.md)。没有新增真实支付、物流或登出操作。下单没有请求幂等键；网络超时后先查本人订单确认结果，避免自动重试产生重复订单。
 
-发货、收货与商品评价见 [2.2 扩展接口](api-priority.md)，包括公开 106 的无 token 帧格式及退款状态恢复规则。
+发货、收货、商品评价、库存预警与统计见 [2.2/2.3 扩展接口](api-priority.md)，包括公开 106 的无 token 帧格式及退款状态恢复规则。
