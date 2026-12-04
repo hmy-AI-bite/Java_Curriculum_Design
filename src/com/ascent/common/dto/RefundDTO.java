@@ -14,8 +14,16 @@ public final class RefundDTO implements Serializable {
     private final String reviewNote;
     private final String createdAt;
     private final String reviewedAt;
+    private final String previousOrderStatus;
+
+    public String getPreviousOrderStatus() { return previousOrderStatus == null ? "CREATED" : previousOrderStatus; }
 
     public RefundDTO(long id, long orderId, long userId, long amountCents, String reason, String status, String reviewNote, String createdAt, String reviewedAt) {
+        this(id, orderId, userId, amountCents, reason, status, reviewNote, createdAt, reviewedAt, "CREATED");
+    }
+
+    public RefundDTO(long id, long orderId, long userId, long amountCents, String reason, String status, String reviewNote, String createdAt, String reviewedAt, String previousOrderStatus) {
+        this.previousOrderStatus = previousOrderStatus;
         this.id = id;
         this.orderId = orderId;
         this.userId = userId;

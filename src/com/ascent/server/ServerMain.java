@@ -54,7 +54,8 @@ public final class ServerMain {
         AuthService authService = new AuthService(new UserDao(store));
         ProductService productService = new ProductService(new ProductDao(store));
         OrderService orderService = new OrderService(new OrderDao(store));
-        CustomerOperations customer = new CustomerOperations(new CartService(store), new RefundService(store), new SupportService(store));
+        CustomerOperations customer = new CustomerOperations(new CartService(store), new RefundService(store), new SupportService(store),
+                new FulfillmentService(store), new ReviewService(store));
         RequestDispatcher dispatcher = new RequestDispatcher(authService, productService, orderService, customer);
         V2Dispatcher v2Dispatcher = new V2Dispatcher(authService, productService, orderService, new TokenSessions(), customer);
 

@@ -2,6 +2,8 @@
 
 更新：2026-12-04。后端扩展已完成，前端 UI 和控制器未修改。所有数据继续使用 Java 文件存储，不使用 SQL 或数据库驱动。
 
+本文记录 2.1 业务接口。当前扩展为 2.2，发货收货、评价和退款恢复原状态见 [高优先级功能](api-priority.md)。
+
 ## 本次需要同步给前端的内容
 
 - `shared.Protocol.VERSION` 更新为 2.1，追加 13 个操作，原 2.0 操作码和帧格式保留。
@@ -79,8 +81,8 @@ DTO 未标包名时均为 `com.ascent.common.dto`；常量名在 common 中不�
 售后退款：
 
 ```text
-订单 CREATED → 申请 → REFUND_PENDING → 批准 → REFUNDED
-                                  └→ 拒绝 → CREATED（允许补充原因后重新申请）
+订单 CREATED/SHIPPED/COMPLETED → 申请 → REFUND_PENDING → 批准 → REFUNDED
+                                                  └→ 拒绝 → 申请前状态（允许重新申请）
 退款记录               PENDING → APPROVED / REJECTED（终态）
 ```
 
@@ -89,7 +91,7 @@ DTO 未标包名时均为 `com.ascent.common.dto`；常量名在 common 中不�
 - 审核说明 1–500 字，批准和拒绝均需填写；只处理 PENDING，重复审核返回业务错误。
 - 批准时退款记录、订单状态和所有商品库存一起保存；库存只加回原订单数量，商品当前价格、名称等保持最新值。
 - 库存恢复发生整数溢出或文件写入失败时整笔审核回滚，申请仍待审核，库存不改变。
-- 原系统没有支付状态，CREATED 在本课程版本表示可申请售后的已创建订单；该流程不证明资金已实际支付或退回。
+- 本课程版本没有支付状态，CREATED/SHIPPED/COMPLETED 均可申请售后；该流程不证明资金已实际支付或退回。
 
 客服工单：
 

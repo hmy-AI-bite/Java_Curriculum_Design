@@ -10,8 +10,11 @@ public final class CustomerOperations {
     private final CartService carts;
     private final RefundService refunds;
     private final SupportService support;
-    public CustomerOperations(CartService carts, RefundService refunds, SupportService support) {
+    private final FulfillmentService fulfillment;
+    private final ReviewService reviews;
+    public CustomerOperations(CartService carts, RefundService refunds, SupportService support, FulfillmentService fulfillment, ReviewService reviews) {
         this.carts = carts; this.refunds = refunds; this.support = support;
+        this.fulfillment = fulfillment; this.reviews = reviews;
     }
     public static int commonOp(int v2) {
         switch (v2) {
@@ -28,6 +31,14 @@ public final class CustomerOperations {
             case Protocol.OP_REPLY_TICKET: return OpCode.REPLY_TICKET;
             case Protocol.OP_CLOSE_TICKET: return OpCode.CLOSE_TICKET;
             case Protocol.OP_ADMIN_LIST_TICKETS: return OpCode.ADMIN_LIST_TICKETS;
+            case Protocol.OP_CONFIRM_RECEIPT: return OpCode.CONFIRM_RECEIPT;
+            case Protocol.OP_GET_ORDER_DETAIL: return OpCode.GET_ORDER_DETAIL;
+            case Protocol.OP_ADMIN_LIST_ORDERS: return OpCode.ADMIN_LIST_ORDERS;
+            case Protocol.OP_ADMIN_SHIP_ORDER: return OpCode.ADMIN_SHIP_ORDER;
+            case Protocol.OP_SAVE_REVIEW: return OpCode.SAVE_REVIEW;
+            case Protocol.OP_GET_PRODUCT_REVIEWS: return OpCode.GET_PRODUCT_REVIEWS;
+            case Protocol.OP_LIST_MY_REVIEWS: return OpCode.LIST_MY_REVIEWS;
+            case Protocol.OP_ADMIN_REPLY_REVIEW: return OpCode.ADMIN_REPLY_REVIEW;
             default: return -1;
         }
     }
@@ -46,6 +57,14 @@ public final class CustomerOperations {
             case OpCode.REPLY_TICKET:
             case OpCode.CLOSE_TICKET:
             case OpCode.ADMIN_LIST_TICKETS:
+            case OpCode.CONFIRM_RECEIPT:
+            case OpCode.GET_ORDER_DETAIL:
+            case OpCode.ADMIN_LIST_ORDERS:
+            case OpCode.ADMIN_SHIP_ORDER:
+            case OpCode.SAVE_REVIEW:
+            case OpCode.GET_PRODUCT_REVIEWS:
+            case OpCode.LIST_MY_REVIEWS:
+            case OpCode.ADMIN_REPLY_REVIEW:
                 return true;
             default: return false;
         }
@@ -58,11 +77,19 @@ public final class CustomerOperations {
             case OpCode.OPEN_TICKET:
             case OpCode.REPLY_TICKET:
             case OpCode.CLOSE_TICKET:
+            case OpCode.CONFIRM_RECEIPT:
+            case OpCode.GET_ORDER_DETAIL:
+            case OpCode.ADMIN_SHIP_ORDER:
+            case OpCode.SAVE_REVIEW:
+            case OpCode.GET_PRODUCT_REVIEWS:
+            case OpCode.ADMIN_REPLY_REVIEW:
                 return true;
             default: return false;
         }
     }
+    public static boolean isPublic(int op) { return op == OpCode.GET_PRODUCT_REVIEWS; }
     public Object invoke(int op, Object payload, UserDTO user) throws AppException {
+        if (op == OpCode.GET_PRODUCT_REVIEWS) return reviews.list(payload(payload, ReviewQuery.class));
         if (user == null) throw new AppException(ErrorCode.FORBIDDEN, "请先登录");
         if (!hasPayload(op) && payload != null) throw new AppException(ErrorCode.VALIDATION, "此操作不接受参数");
         long id = user.getId();
@@ -83,8 +110,19 @@ public final class CustomerOperations {
                     throw new AppException(ErrorCode.VALIDATION, "工单 ID 必须为 Integer 或 Long");
                 return support.close(id, ((Number) payload).longValue());
             case OpCode.ADMIN_LIST_TICKETS: return support.list(id, true);
+            case OpCode.ADMIN_LIST_ORDERS: return fulfillment.listAll(id);
+            case OpCode.ADMIN_SHIP_ORDER: return fulfillment.ship(id, payload(payload, ShipOrderRequest.class));
+            case OpCode.GET_ORDER_DETAIL: return fulfillment.detail(id, resourceId(payload));
+            case OpCode.CONFIRM_RECEIPT: return fulfillment.receive(id, resourceId(payload));
+            case OpCode.SAVE_REVIEW: return reviews.save(id, payload(payload, ReviewRequest.class));
+            case OpCode.LIST_MY_REVIEWS: return reviews.mine(id);
+            case OpCode.ADMIN_REPLY_REVIEW: return reviews.reply(id, payload(payload, ReviewReplyRequest.class));
             default: throw new AppException(ErrorCode.NOT_IMPLEMENTED, "未知操作码");
         }
+    }
+    private static long resourceId(Object value) throws AppException {
+        if (!(value instanceof Integer) && !(value instanceof Long)) throw new AppException(ErrorCode.VALIDATION, "ID 必须为 Integer 或 Long");
+        return ((Number) value).longValue();
     }
     private static <T> T payload(Object value, Class<T> type) throws AppException {
         if (!type.isInstance(value)) throw new AppException(ErrorCode.VALIDATION, "请求参数类型不正确");

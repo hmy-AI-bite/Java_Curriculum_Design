@@ -49,7 +49,7 @@ public final class RequestDispatcher {
 
         try {
             if (CustomerOperations.supports(request.getOp())) {
-                requireLogin(session);
+                if (!CustomerOperations.isPublic(request.getOp())) requireLogin(session);
                 return Response.ok(customerOperations.invoke(request.getOp(), request.getPayload(), session.getUser()));
             }
             switch (request.getOp()) {

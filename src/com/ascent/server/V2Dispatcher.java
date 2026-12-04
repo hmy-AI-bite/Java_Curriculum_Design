@@ -46,7 +46,8 @@ public final class V2Dispatcher {
     /** -1 表示未知操作；不能猜测其参数数量，Handler 返回错误后关闭连接。 */
     public static int payloadCount(int op) {
         int business = CustomerOperations.commonOp(op);
-        if (business >= 0) return CustomerOperations.hasPayload(business) ? 2 : 1;
+        if (business >= 0) return (CustomerOperations.isPublic(business) ? 0 : 1)
+                + (CustomerOperations.hasPayload(business) ? 1 : 0);
         switch (op) {
             case Protocol.OP_GET_CATEGORIES:
             case Protocol.OP_GET_ALL_PRODUCTS: return 0;
@@ -85,7 +86,8 @@ public final class V2Dispatcher {
             Object data;
             int business = CustomerOperations.commonOp(op);
             if (business >= 0) {
-                data = customerOperations.invoke(business, args.length == 2 ? args[1] : null, user);
+                Object payload = CustomerOperations.hasPayload(business) ? args[CustomerOperations.isPublic(business) ? 0 : 1] : null;
+                data = customerOperations.invoke(business, payload, user);
                 if (data instanceof OrderDTO) data = order((OrderDTO) data);
             } else switch (op) {
                 case Protocol.OP_GET_CATEGORIES:

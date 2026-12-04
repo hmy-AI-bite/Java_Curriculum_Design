@@ -18,11 +18,11 @@ public final class RefundService extends FileBusinessService {
             OrderDTO order = s.getOrders().get(request.getOrderId());
             // 他人订单与不存在订单都返回未找到，避免泄漏其他用户的订单信息。
             if (order == null || order.getUserId() != userId) throw missing("订单");
-            if (!"CREATED".equals(order.getStatus())) throw invalid("该订单正在售后或已经退款");
+            if (!Arrays.asList("CREATED", "SHIPPED", "COMPLETED").contains(order.getStatus())) throw invalid("该订单正在售后或已经退款");
             RefundDTO refund = new RefundDTO(s.nextRefundId(), order.getId(), userId, order.getTotalCents(),
-                    reason, "PENDING", null, now(), null);
+                    reason, "PENDING", null, now(), null, order.getStatus());
             s.getRefunds().put(refund.getId(), refund);
-            status(s, order, "REFUND_PENDING");
+            status(s, order, "REFUND_PENDING", userId, "申请售后退款");
             return refund;
         });
     }
@@ -52,14 +52,15 @@ public final class RefundService extends FileBusinessService {
                 }
             }
             RefundDTO reviewed = new RefundDTO(refund.getId(), refund.getOrderId(), refund.getUserId(), refund.getAmountCents(),
-                    refund.getReason(), request.isApproved() ? "APPROVED" : "REJECTED", note, refund.getCreatedAt(), now());
+                    refund.getReason(), request.isApproved() ? "APPROVED" : "REJECTED", note, refund.getCreatedAt(), now(), refund.getPreviousOrderStatus());
             s.getRefunds().put(reviewed.getId(), reviewed);
-            status(s, order, request.isApproved() ? "REFUNDED" : "CREATED");
+            status(s, order, request.isApproved() ? "REFUNDED" : refund.getPreviousOrderStatus(), adminId,
+                    request.isApproved() ? "售后审核通过" : "售后审核拒绝，恢复原状态");
             return reviewed;
         });
     }
-    private static void status(StoreState s, OrderDTO order, String status) {
-        s.getOrders().put(order.getId(), new OrderDTO(order.getId(), order.getUserId(), order.getTotalCents(),
-                status, order.getCreatedAt(), order.getItems()));
+    private static void status(StoreState s, OrderDTO order, String status, long actorId, String note) {
+        s.recordOrder(new OrderDTO(order.getId(), order.getUserId(), order.getTotalCents(),
+                status, order.getCreatedAt(), order.getItems()), actorId, note);
     }
 }

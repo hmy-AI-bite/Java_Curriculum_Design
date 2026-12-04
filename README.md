@@ -31,7 +31,7 @@ Swing 客户端
   → SocketServer / ClientHandler（TCP 对象流）
   → RequestDispatcher / V2Dispatcher（分发与权限）
   ├→ AuthService / ProductService / OrderService → UserDao / ProductDao / OrderDao
-  └→ CustomerOperations → CartService / RefundService / SupportService
+  └→ CustomerOperations → CartService / RefundService / SupportService / FulfillmentService / ReviewService
     → FileStore / StoreState（文件锁、对象序列化、整份原子替换）
   → data/ascent-store.bin
 ```
@@ -66,6 +66,8 @@ Swing 客户端
 - 下单数量校验、重复商品合并、服务端重新计算价格、库存不足整单回滚。
 - 并发库存竞争防超卖，保存失败不发布修改。
 - 本人订单查询，保留下单名称和单价快照。
+- 管理员查看订单与登记发货、用户确认收货、运单信息和订单状态历史。
+- 已完成订单商品评价、1–5 星评分、管理员回复、平均分/星级分布与分页查询。
 - 按用户保存购物车、修改数量、移除、清空和整车结算；失败保留原购物车。
 - 整单售后申请、管理员批准/拒绝、状态追踪、金额快照；退款批准与恢复库存原子保存，重复审核不重复恢复。
 - 客服工单创建、关联本人订单、用户/管理员回复和关闭，保存完整对话。
@@ -82,4 +84,5 @@ Swing 客户端
 
 接口和兼容规则：[API 说明](docs/api-w2.md)。
 新增 13 个操作及 DTO、状态流转、联调说明：[购物车/售后退款/客服接口](docs/api-business.md)。
+高优先级功能、状态及联调说明：[发货收货与评价](docs/api-priority.md)。
 文件存储设计、备份和验收：[文件版后端说明](docs/backend-file-store.md)。

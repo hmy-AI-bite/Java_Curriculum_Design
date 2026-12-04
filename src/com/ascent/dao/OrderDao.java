@@ -44,7 +44,7 @@ public final class OrderDao {
         }
         OrderDTO order = new OrderDTO(state.nextOrderId(), userId, total, "CREATED",
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")), items);
-        state.getOrders().put(order.getId(), order);
+        state.recordOrder(order, userId, "创建订单");
         return order;
     }
     public List<OrderDTO> listByUser(long userId) throws IOException {

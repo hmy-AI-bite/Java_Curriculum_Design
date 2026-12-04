@@ -19,7 +19,7 @@ public class OrderDto implements Serializable {
 	/** 订单主键。 */
 	private int id;
 
-	/** 2.1 新增：CREATED、REFUND_PENDING、REFUNDED；旧客户端可忽略该字段。 */
+	/** 订单状态：CREATED、SHIPPED、COMPLETED、REFUND_PENDING、REFUNDED；旧客户端可忽略该字段。 */
 	private String status = "CREATED";
 
 	public String getStatus() { return status == null ? "CREATED" : status; }

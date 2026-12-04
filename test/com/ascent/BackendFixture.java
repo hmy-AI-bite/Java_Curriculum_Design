@@ -25,6 +25,8 @@ public final class BackendFixture {
     public final CartService carts;
     public final RefundService refunds;
     public final SupportService support;
+    public final FulfillmentService fulfillment;
+    public final ReviewService reviews;
     public final RequestDispatcher dispatcher;
     public final V2Dispatcher v2;
     public final UserDTO user;
@@ -40,7 +42,9 @@ public final class BackendFixture {
         carts = new CartService(store);
         refunds = new RefundService(store);
         support = new SupportService(store);
-        CustomerOperations customer = new CustomerOperations(carts, refunds, support);
+        fulfillment = new FulfillmentService(store);
+        reviews = new ReviewService(store);
+        CustomerOperations customer = new CustomerOperations(carts, refunds, support, fulfillment, reviews);
         dispatcher = new RequestDispatcher(auth, products, orders, customer);
         v2 = new V2Dispatcher(auth, products, orders, new TokenSessions(), customer);
         user = auth.register(new RegisterRequest("alice", "secret123"));

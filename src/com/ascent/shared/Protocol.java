@@ -13,12 +13,12 @@ package com.ascent.shared;
  * </p>
  *
  * @author ascent
- * @version 2.1
+ * @version 2.2
  */
 public final class Protocol {
 
 	/** 协议版本，写进日志和文档，便于排查两端不一致。 */
-	public static final String VERSION = "2.1";
+	public static final String VERSION = "2.2";
 
 	/** 默认服务器地址。 */
 	public static final String DEFAULT_HOST = "localhost";
@@ -103,6 +103,30 @@ public final class Protocol {
 
 	/** 管理员查看全部工单；token 在前，第二参数及返回类型见 docs/api-business.md。 */
 	public static final int OP_ADMIN_LIST_TICKETS = 320;
+
+	/** 用户确认收货；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_CONFIRM_RECEIPT = 202;
+
+	/** 查看本人订单详情；管理员可查全部；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_GET_ORDER_DETAIL = 203;
+
+	/** 管理员查看订单列表；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_ADMIN_LIST_ORDERS = 303;
+
+	/** 管理员发货；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_ADMIN_SHIP_ORDER = 304;
+
+	/** 新增或修改本人订单商品评价；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_SAVE_REVIEW = 240;
+
+	/** 公开查询商品评分和分页评价；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_GET_PRODUCT_REVIEWS = 106;
+
+	/** 查询本人评价；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_LIST_MY_REVIEWS = 241;
+
+	/** 管理员回复评价；帧与 DTO 见 docs/api-priority.md。 */
+	public static final int OP_ADMIN_REPLY_REVIEW = 330;
 
 	/** 工具类不允许实例化。 */
 	private Protocol() {
@@ -191,6 +215,14 @@ public final class Protocol {
 		case OP_REPLY_TICKET: return "REPLY_TICKET";
 		case OP_CLOSE_TICKET: return "CLOSE_TICKET";
 		case OP_ADMIN_LIST_TICKETS: return "ADMIN_LIST_TICKETS";
+		case OP_CONFIRM_RECEIPT: return "CONFIRM_RECEIPT";
+		case OP_GET_ORDER_DETAIL: return "GET_ORDER_DETAIL";
+		case OP_ADMIN_LIST_ORDERS: return "ADMIN_LIST_ORDERS";
+		case OP_ADMIN_SHIP_ORDER: return "ADMIN_SHIP_ORDER";
+		case OP_SAVE_REVIEW: return "SAVE_REVIEW";
+		case OP_GET_PRODUCT_REVIEWS: return "GET_PRODUCT_REVIEWS";
+		case OP_LIST_MY_REVIEWS: return "LIST_MY_REVIEWS";
+		case OP_ADMIN_REPLY_REVIEW: return "ADMIN_REPLY_REVIEW";
 		default:
 			return "UNKNOWN(" + opCode + ")";
 		}

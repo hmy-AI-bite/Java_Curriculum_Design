@@ -173,6 +173,32 @@ class SocketIntegrationTest {
         }
     }
 
+    @Test void shippingAndReviewsWorkAcrossCommonAndV2Sockets() throws Exception {
+        ProductDTO p = f.product("商品", 199, 5);
+        try (LoopbackServer server = new LoopbackServer(); Wire buyer = new Wire(server.port(), false);
+             Wire admin = new Wire(server.port(), false); Wire viewer = new Wire(server.port(), false)) {
+            assertTrue(buyer.common(OpCode.LOGIN, new LoginRequest("alice", "secret123")).isOk());
+            String adminToken = ((LoginResult) admin.v2(Protocol.OP_LOGIN, "admin", "secret123").getData()).getToken();
+            OrderDTO order = (OrderDTO) buyer.common(OpCode.CREATE_ORDER,
+                    new CreateOrderRequest(Collections.singletonList(new OrderItemDTO(p.getId(), 1)))).getData();
+            assertEquals(1, ((List<?>) admin.v2(Protocol.OP_ADMIN_LIST_ORDERS, adminToken).getData()).size());
+            assertTrue(admin.v2(Protocol.OP_ADMIN_SHIP_ORDER, adminToken,
+                    new ShipOrderRequest(order.getId(), "演示物流", "NO-1")).isOk());
+            OrderDetailDTO completed = (OrderDetailDTO) buyer.common(OpCode.CONFIRM_RECEIPT, order.getId()).getData();
+            assertEquals("COMPLETED", completed.getOrder().getStatus());
+            ReviewDTO review = (ReviewDTO) buyer.common(OpCode.SAVE_REVIEW,
+                    new ReviewRequest(order.getId(), p.getId(), 5, "满意")).getData();
+            assertTrue(admin.v2(Protocol.OP_ADMIN_REPLY_REVIEW, adminToken,
+                    new ReviewReplyRequest(review.getId(), "感谢反馈")).isOk());
+            assertEquals(ErrorCode.VALIDATION_ERROR, viewer.v2(Protocol.OP_GET_PRODUCT_REVIEWS, "wrong").getErrorCode());
+            ReviewPageDTO publicPage = (ReviewPageDTO) viewer.v2(Protocol.OP_GET_PRODUCT_REVIEWS,
+                    new ReviewQuery(p.getId(), 0, 1, 10)).getData();
+            assertEquals(new BigDecimal("5.00"), publicPage.getAverageRating());
+            assertEquals("感谢反馈", publicPage.getRows().get(0).getAdminReply());
+            assertEquals(3, completed.getEvents().size());
+        }
+    }
+
     private final class LoopbackServer implements AutoCloseable {
         private final SocketServer server = new SocketServer(0, f.dispatcher, f.v2);
         private final ExecutorService pool = Executors.newSingleThreadExecutor();

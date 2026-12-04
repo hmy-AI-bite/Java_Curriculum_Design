@@ -71,6 +71,30 @@ public final class OpCode {
     /** 管理员查看全部工单；详见 docs/api-business.md。 */
     public static final int ADMIN_LIST_TICKETS = 64;
 
+    /** 用户确认收货；参数和返回值见 docs/api-priority.md。 */
+    public static final int CONFIRM_RECEIPT = 22;
+
+    /** 查看本人订单详情；管理员可查全部；参数和返回值见 docs/api-priority.md。 */
+    public static final int GET_ORDER_DETAIL = 23;
+
+    /** 管理员查看订单列表；参数和返回值见 docs/api-priority.md。 */
+    public static final int ADMIN_LIST_ORDERS = 32;
+
+    /** 管理员发货；参数和返回值见 docs/api-priority.md。 */
+    public static final int ADMIN_SHIP_ORDER = 33;
+
+    /** 新增或修改本人订单商品评价；参数和返回值见 docs/api-priority.md。 */
+    public static final int SAVE_REVIEW = 70;
+
+    /** 公开查询商品评分和分页评价；参数和返回值见 docs/api-priority.md。 */
+    public static final int GET_PRODUCT_REVIEWS = 71;
+
+    /** 查询本人评价；参数和返回值见 docs/api-priority.md。 */
+    public static final int LIST_MY_REVIEWS = 72;
+
+    /** 管理员回复评价；参数和返回值见 docs/api-priority.md。 */
+    public static final int ADMIN_REPLY_REVIEW = 73;
+
     private OpCode() {
         // 工具类不允许实例化
     }

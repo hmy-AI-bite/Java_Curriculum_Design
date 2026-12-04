@@ -21,6 +21,10 @@ public final class StoreState implements Serializable {
     private Map<Long, Map<Long, Integer>> carts = new LinkedHashMap<>();
     private Map<Long, RefundDTO> refunds = new LinkedHashMap<>();
     private Map<Long, TicketDTO> tickets = new LinkedHashMap<>();
+    private Map<Long, FulfillmentDTO> fulfillments = new LinkedHashMap<>();
+    private Map<Long, java.util.List<OrderEventDTO>> orderEvents = new LinkedHashMap<>();
+    private Map<Long, ReviewDTO> reviews = new LinkedHashMap<>();
+    private long reviewSequence;
     private long refundSequence;
     private long ticketSequence;
 
@@ -30,12 +34,30 @@ public final class StoreState implements Serializable {
         if (carts == null) carts = new LinkedHashMap<>();
         if (refunds == null) refunds = new LinkedHashMap<>();
         if (tickets == null) tickets = new LinkedHashMap<>();
+        if (fulfillments == null) fulfillments = new LinkedHashMap<>();
+        if (orderEvents == null) orderEvents = new LinkedHashMap<>();
+        if (reviews == null) reviews = new LinkedHashMap<>();
     }
     public Map<Long, Map<Long, Integer>> getCarts() { return carts; }
     public Map<Long, RefundDTO> getRefunds() { return refunds; }
     public Map<Long, TicketDTO> getTickets() { return tickets; }
     public long nextRefundId() { return refundSequence = Math.incrementExact(refundSequence); }
     public long nextTicketId() { return ticketSequence = Math.incrementExact(ticketSequence); }
+    public Map<Long, FulfillmentDTO> getFulfillments() { return fulfillments; }
+    public Map<Long, java.util.List<OrderEventDTO>> getOrderEvents() { return orderEvents; }
+    public Map<Long, ReviewDTO> getReviews() { return reviews; }
+    public long nextReviewId() { return reviewSequence = Math.incrementExact(reviewSequence); }
+
+    /** 状态与事件统一写入当前事务快照；调用者负责鉴权与状态前置条件。 */
+    public void recordOrder(OrderDTO next, long actorId, String note) {
+        OrderDTO previous = orders.put(next.getId(), next);
+        String time = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        orderEvents.computeIfAbsent(next.getId(), ignored -> new java.util.ArrayList<>()).add(
+                new OrderEventDTO(previous == null ? null : previous.getStatus(), next.getStatus(), actorId, time, note));
+    }
+    public OrderDetailDTO orderDetail(long id) {
+        return new OrderDetailDTO(orders.get(id), fulfillments.get(id), orderEvents.getOrDefault(id, java.util.Collections.emptyList()));
+    }
     private long userSequence;
     private long productSequence;
     private long orderSequence;
@@ -84,6 +106,7 @@ public final class StoreState implements Serializable {
             orderSequence = Math.max(orderSequence, o.getId());
         }
         validateCustomerData();
+        validatePriorityData();
     }
     /** 跨模块引用与状态一致性校验；购物车允许保留已下架商品，以便用户移除。 */
     private void validateCustomerData() throws IOException {
@@ -100,7 +123,7 @@ public final class StoreState implements Serializable {
             require(r != null && e.getKey() != null && e.getKey() > 0 && e.getKey() == r.getId(), "售后主键无效");
             OrderDTO o = orders.get(r.getOrderId());
             require(o != null && o.getUserId() == r.getUserId() && o.getTotalCents() == r.getAmountCents()
-                    && validText(r.getReason(), 500) && r.getCreatedAt() != null, "售后数据无效");
+                    && validText(r.getReason(), 500) && r.getCreatedAt() != null && fulfillable(r.getPreviousOrderStatus()), "售后数据无效");
             if ("PENDING".equals(r.getStatus())) {
                 require(pending.add(o.getId()) && "REFUND_PENDING".equals(o.getStatus())
                         && r.getReviewedAt() == null && r.getReviewNote() == null, "待审核售后状态无效");
@@ -113,7 +136,7 @@ public final class StoreState implements Serializable {
             refundSequence = Math.max(refundSequence, r.getId());
         }
         for (OrderDTO o : orders.values()) {
-            require("CREATED".equals(o.getStatus()) || "REFUND_PENDING".equals(o.getStatus()) || "REFUNDED".equals(o.getStatus()), "订单状态无效");
+            require(fulfillable(o.getStatus()) || "REFUND_PENDING".equals(o.getStatus()) || "REFUNDED".equals(o.getStatus()), "订单状态无效");
             require(!"REFUND_PENDING".equals(o.getStatus()) || pending.contains(o.getId()), "缺少待审核记录");
             require(!"REFUNDED".equals(o.getStatus()) || approved.contains(o.getId()), "缺少退款记录");
         }
@@ -132,6 +155,59 @@ public final class StoreState implements Serializable {
             }
             ticketSequence = Math.max(ticketSequence, t.getId());
         }
+    }
+    private static boolean fulfillable(String status) {
+        return "CREATED".equals(status) || "SHIPPED".equals(status) || "COMPLETED".equals(status);
+    }
+    /** 核对发货状态、评价购买凭据和事件链，防止保存互相矛盾的快照。 */
+    private void validatePriorityData() throws IOException {
+        require(fulfillments != null && orderEvents != null && reviews != null, "新业务集合无效");
+        Map<Long, String> baseStatuses = new LinkedHashMap<>();
+        for (RefundDTO r : refunds.values()) if ("PENDING".equals(r.getStatus()) || "APPROVED".equals(r.getStatus()))
+            baseStatuses.put(r.getOrderId(), r.getPreviousOrderStatus());
+        for (Map.Entry<Long, FulfillmentDTO> e : fulfillments.entrySet()) {
+            FulfillmentDTO f = e.getValue();
+            require(f != null && e.getKey() != null && e.getKey() == f.getOrderId() && orders.containsKey(e.getKey())
+                    && validText(f.getCarrier(), 40) && validText(f.getTrackingNumber(), 80) && f.getShippedAt() != null, "发货记录无效");
+        }
+        for (OrderDTO o : orders.values()) {
+            String status = ("REFUND_PENDING".equals(o.getStatus()) || "REFUNDED".equals(o.getStatus()))
+                    ? baseStatuses.get(o.getId()) : o.getStatus();
+            FulfillmentDTO f = fulfillments.get(o.getId());
+            require("CREATED".equals(status) ? f == null : f != null, "订单与运单不一致");
+            if (f != null) require("COMPLETED".equals(status) ? f.getReceivedAt() != null : f.getReceivedAt() == null, "收货状态不一致");
+        }
+        for (Map.Entry<Long, java.util.List<OrderEventDTO>> e : orderEvents.entrySet()) {
+            require(orders.containsKey(e.getKey()) && e.getValue() != null && !e.getValue().isEmpty(), "订单历史引用无效");
+            String previous = null;
+            boolean first = true;
+            for (OrderEventDTO event : e.getValue()) {
+                require(event != null && users.containsKey(event.getActorId()) && event.getCreatedAt() != null
+                        && validText(event.getNote(), 300) && validStatus(event.getToStatus())
+                        && (event.getFromStatus() == null || validStatus(event.getFromStatus()))
+                        && (first || java.util.Objects.equals(previous, event.getFromStatus())), "订单历史链无效");
+                first = false; previous = event.getToStatus();
+            }
+            require(orders.get(e.getKey()).getStatus().equals(previous), "订单历史与当前状态不一致");
+        }
+        Set<String> reviewedItems = new HashSet<>();
+        for (Map.Entry<Long, ReviewDTO> e : reviews.entrySet()) {
+            ReviewDTO r = e.getValue();
+            require(r != null && e.getKey() != null && e.getKey() > 0 && e.getKey() == r.getId(), "评价主键无效");
+            OrderDTO o = orders.get(r.getOrderId());
+            FulfillmentDTO f = fulfillments.get(r.getOrderId());
+            require(o != null && o.getUserId() == r.getUserId() && f != null && f.getReceivedAt() != null
+                    && o.getItems().stream().anyMatch(i -> i.getProductId() == r.getProductId())
+                    && reviewedItems.add(r.getOrderId() + ":" + r.getProductId()) && r.getRating() >= 1 && r.getRating() <= 5
+                    && validText(r.getContent(), 500) && r.getCreatedAt() != null && r.getUpdatedAt() != null, "评价凭据或内容无效");
+            require(r.getAdminReply() == null ? r.getReplyBy() == 0 && r.getRepliedAt() == null
+                    : validText(r.getAdminReply(), 500) && users.containsKey(r.getReplyBy())
+                    && users.get(r.getReplyBy()).getRole() == Role.ADMIN && r.getRepliedAt() != null, "评价回复无效");
+            reviewSequence = Math.max(reviewSequence, r.getId());
+        }
+    }
+    private static boolean validStatus(String value) {
+        return fulfillable(value) || "REFUND_PENDING".equals(value) || "REFUNDED".equals(value);
     }
     private static boolean validText(String text, int max) { return text != null && !text.trim().isEmpty() && text.length() <= max; }
     private static void require(boolean valid, String message) throws IOException {
