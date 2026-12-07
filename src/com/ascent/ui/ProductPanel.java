@@ -34,6 +34,7 @@ import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
 import javax.swing.table.AbstractTableModel;
 
+import com.ascent.client.CartController;
 import com.ascent.client.OrderController;
 import com.ascent.client.ProductController;
 import com.ascent.client.Session;
@@ -66,6 +67,9 @@ public class ProductPanel extends JPanel {
 
 	/** 订单控制器。 */
 	private final OrderController orderController;
+
+	/** 购物车控制器。 */
+	private final CartController cartController;
 
 	/** 会话。 */
 	private final Session session;
@@ -112,12 +116,14 @@ public class ProductPanel extends JPanel {
 	 * @param parentFrame     主窗口
 	 * @param controller      商品控制器
 	 * @param orderController 订单控制器
+	 * @param cartController  购物车控制器
 	 */
 	public ProductPanel(MainFrame parentFrame, ProductController controller,
-			OrderController orderController) {
+			OrderController orderController, CartController cartController) {
 		this.parentFrame = parentFrame;
 		this.controller = controller;
 		this.orderController = orderController;
+		this.cartController = cartController;
 		this.session = parentFrame.session;
 		buildGui();
 		statusLabel.setText("正在连接数据服务器...");
@@ -426,10 +432,11 @@ public class ProductPanel extends JPanel {
 		if (product == null) {
 			return;
 		}
-		ProductDetailsDialog dialog = new ProductDetailsDialog(parentFrame, product, session);
+		ProductDetailsDialog dialog = new ProductDetailsDialog(parentFrame, product, session,
+				cartController);
 		dialog.setVisible(true);
 		if (dialog.isAddedToCart()) {
-			parentFrame.refreshStatus();
+			parentFrame.refreshCartCount();
 			updateButtonState();
 		}
 	}
@@ -438,9 +445,9 @@ public class ProductPanel extends JPanel {
 	 * 打开购物车。
 	 */
 	public void openShoppingCart() {
-		ShoppingCartDialog dialog = new ShoppingCartDialog(parentFrame, session, orderController);
+		ShoppingCartDialog dialog = new ShoppingCartDialog(parentFrame, session, cartController);
 		dialog.setVisible(true);
-		parentFrame.refreshStatus();
+		parentFrame.refreshCartCount();
 		updateButtonState();
 	}
 
@@ -480,7 +487,7 @@ public class ProductPanel extends JPanel {
 			clearButton.setEnabled(!busy);
 		}
 		if (shoppingButton != null) {
-			shoppingButton.setEnabled(!busy && session != null && !session.isCartEmpty());
+			shoppingButton.setEnabled(!busy);
 		}
 		if (exitButton != null) {
 			exitButton.setEnabled(!busy);

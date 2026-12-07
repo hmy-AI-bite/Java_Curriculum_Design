@@ -12,6 +12,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.math.RoundingMode;
 import java.net.URL;
+import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -20,21 +21,25 @@ import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 
+import com.ascent.client.CartController;
 import com.ascent.client.Session;
+import com.ascent.common.dto.CartLineDTO;
 import com.ascent.shared.dto.ProductDto;
 
 /**
  * 商品详情对话框。
  *
  * <p>
- * “加入购物车”直接作用于传入的 {@link Session}，不再自己 new 一个购物车。
+ * “加入购物车”把商品写到服务端购物车（协议 211），成功后关闭窗口并通知
+ * 主窗口刷新状态栏；失败（例如库存不足）保留窗口并提示原因。
  * </p>
  *
  * @author ascent
- * @version 2.0
+ * @version 2.1
  */
 @SuppressWarnings("serial")
 public class ProductDetailsDialog extends JDialog {
@@ -45,20 +50,26 @@ public class ProductDetailsDialog extends JDialog {
 	/** 会话。 */
 	private final Session session;
 
+	/** 购物车控制器。 */
+	private final CartController cartController;
+
 	/** 是否已加入购物车。 */
 	private boolean addedToCart;
 
 	/**
 	 * 构造。
 	 *
-	 * @param parent  父窗口
-	 * @param product 商品
-	 * @param session 会话
+	 * @param parent         父窗口
+	 * @param product        商品
+	 * @param session        会话
+	 * @param cartController 购物车控制器
 	 */
-	public ProductDetailsDialog(Frame parent, ProductDto product, Session session) {
+	public ProductDetailsDialog(Frame parent, ProductDto product, Session session,
+			CartController cartController) {
 		super(parent, "药品详细信息 - " + product.getName(), true);
 		this.product = product;
 		this.session = session;
+		this.cartController = cartController;
 
 		buildGui();
 		setMinimumSize(new Dimension(520, 340));
@@ -73,6 +84,33 @@ public class ProductDetailsDialog extends JDialog {
 	 */
 	public boolean isAddedToCart() {
 		return addedToCart;
+	}
+
+	/**
+	 * 写入服务端购物车：数量加一，成功后关闭窗口。
+	 *
+	 * @param button 触发按钮，请求期间禁用
+	 */
+	private void addToCart(final JButton button) {
+		button.setEnabled(false);
+		button.setText("正在加入...");
+		AsyncRunner.run(new AsyncRunner.Task<List<CartLineDTO>>() {
+			public List<CartLineDTO> run() throws Exception {
+				return cartController.addOne(session.token(), product.getId());
+			}
+		}, new AsyncRunner.Success<List<CartLineDTO>>() {
+			public void run(List<CartLineDTO> lines) {
+				addedToCart = true;
+				setVisible(false);
+			}
+		}, new AsyncRunner.Failure() {
+			public void run(Exception error) {
+				button.setEnabled(true);
+				button.setText("加入购物车");
+				JOptionPane.showMessageDialog(ProductDetailsDialog.this,
+						Errors.friendly(error), "加入购物车失败", JOptionPane.WARNING_MESSAGE);
+			}
+		}, null);
 	}
 
 	/**
@@ -188,11 +226,7 @@ public class ProductDetailsDialog extends JDialog {
 		});
 		addButton.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent event) {
-				if (session != null) {
-					session.addProduct(product);
-					addedToCart = true;
-				}
-				setVisible(false);
+				addToCart(addButton);
 			}
 		});
 

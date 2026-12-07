@@ -8,6 +8,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JFrame;
@@ -22,11 +23,14 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
+import com.ascent.client.CartController;
 import com.ascent.client.OrderController;
 import com.ascent.client.ProductController;
 import com.ascent.client.Session;
+import com.ascent.client.SocketCartController;
 import com.ascent.client.SocketOrderController;
 import com.ascent.client.SocketProductController;
+import com.ascent.common.dto.CartLineDTO;
 
 /**
  * 主窗口。
@@ -57,6 +61,12 @@ public class MainFrame extends JFrame {
 	/** 订单控制器。 */
 	protected final OrderController orderController;
 
+	/** 购物车控制器（服务端购物车）。 */
+	protected final CartController cartController;
+
+	/** 购物车总件数，由服务端同步而来，只用于状态栏展示。 */
+	protected int cartCount;
+
 	/** 状态栏。 */
 	protected JLabel statusLabel;
 
@@ -72,6 +82,7 @@ public class MainFrame extends JFrame {
 		this.session = session;
 		this.productController = new SocketProductController();
 		this.orderController = new SocketOrderController();
+		this.cartController = new SocketCartController();
 
 		setTitle("欢迎使用 AscentSys 药品销售管理系统");
 		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -83,6 +94,7 @@ public class MainFrame extends JFrame {
 		setSize(900, 620);
 		setLocationRelativeTo(null);
 		addWindowListener(new WindowCloser());
+		refreshCartCount();
 
 		SwingUtilities.invokeLater(new Runnable() {
 			public void run() {
@@ -98,7 +110,7 @@ public class MainFrame extends JFrame {
 		JPanel root = new JPanel(new BorderLayout());
 
 		tabbedPane = new JTabbedPane();
-		productPanel = new ProductPanel(this, productController, orderController);
+		productPanel = new ProductPanel(this, productController, orderController, cartController);
 		tabbedPane.addTab("药品", productPanel);
 		tabbedPane.setBorder(BorderFactory.createEmptyBorder(2, 4, 4, 4));
 
@@ -141,7 +153,51 @@ public class MainFrame extends JFrame {
 		}
 		statusLabel.setText("当前用户：" + session.user().getUsername()
 				+ (session.isAdmin() ? "（管理员）" : "")
-				+ "    购物车：" + session.cartCount() + " 件");
+				+ "    购物车：" + cartCount + " 件");
+	}
+
+	/**
+	 * 当前购物车件数（服务端同步值）。
+	 *
+	 * @return 件数
+	 */
+	public int cartCount() {
+		return cartCount;
+	}
+
+	/**
+	 * 从服务端同步购物车件数并刷新状态栏。
+	 *
+	 * <p>
+	 * 购物车已经搬到服务端，本地不再持有商品列表，所以这里只取总数；
+	 * 下拉菜单和状态栏都靠它保持最新。失败时静默保留旧值，避免打扰用户。
+	 * </p>
+	 */
+	public void refreshCartCount() {
+		AsyncRunner.run(new AsyncRunner.Task<List<CartLineDTO>>() {
+			public List<CartLineDTO> run() throws Exception {
+				return cartController.list(session.token());
+			}
+		}, new AsyncRunner.Success<List<CartLineDTO>>() {
+			public void run(List<CartLineDTO> lines) {
+				int count = 0;
+				if (lines != null) {
+					for (CartLineDTO line : lines) {
+						count += line.getQuantity();
+					}
+				}
+				cartCount = count;
+				refreshStatus();
+			}
+		}, null, null);
+	}
+
+	/**
+	 * 打开“我的订单”。
+	 */
+	public void openOrderHistory() {
+		OrderHistoryDialog dialog = new OrderHistoryDialog(this, session, orderController);
+		dialog.setVisible(true);
 	}
 
 	/**
@@ -170,6 +226,15 @@ public class MainFrame extends JFrame {
 			}
 		});
 		fileMenu.add(cartMenuItem);
+
+		JMenuItem ordersMenuItem = new JMenuItem("我的订单");
+		ordersMenuItem.setAccelerator(KeyStroke.getKeyStroke("ctrl O"));
+		ordersMenuItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent event) {
+				openOrderHistory();
+			}
+		});
+		fileMenu.add(ordersMenuItem);
 
 		fileMenu.addSeparator();
 
@@ -245,6 +310,7 @@ public class MainFrame extends JFrame {
 	private void closeResources() {
 		productController.close();
 		orderController.close();
+		cartController.close();
 	}
 
 	/**

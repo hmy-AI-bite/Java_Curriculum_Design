@@ -24,22 +24,23 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableColumn;
 
-import com.ascent.client.OrderController;
+import com.ascent.client.CartController;
 import com.ascent.client.Session;
-import com.ascent.shared.dto.CartItemDto;
+import com.ascent.common.dto.CartLineDTO;
+import com.ascent.common.dto.ProductDTO;
 import com.ascent.shared.dto.OrderDto;
 
 /**
- * 购物车对话框。
+ * 购物车对话框（服务端购物车，协议 210-213）。
  *
  * <p>
- * 数据全部来自 {@link Session}；提交时调用 {@link OrderController#placeOrder}，
- * 成功后清空会话购物车并弹出订单回执。失败（例如库存不足）保留购物车内容，
- * 让用户改数量后重试。
+ * 打开时从服务端拉取购物车；改数量逐行写回（数量是绝对值，重复提交不会翻倍）；
+ * 结算调用 {@code CHECKOUT_CART}，由服务端扣库存、建订单并清空购物车。
+ * 失败（例如库存不足）保留当前内容，让用户改数量后重试。
  * </p>
  *
  * @author ascent
- * @version 2.0
+ * @version 2.1
  */
 @SuppressWarnings("serial")
 public class ShoppingCartDialog extends JDialog {
@@ -50,8 +51,8 @@ public class ShoppingCartDialog extends JDialog {
 	/** 会话。 */
 	private final Session session;
 
-	/** 订单控制器。 */
-	private final OrderController orderController;
+	/** 购物车控制器。 */
+	private final CartController cartController;
 
 	/** 父窗口。 */
 	private final Frame parentFrame;
@@ -80,28 +81,30 @@ public class ShoppingCartDialog extends JDialog {
 	/** 关闭按钮。 */
 	private JButton closeButton;
 
-	/** 是否提交中。 */
+	/** 当前购物车数据。 */
+	private List<CartLineDTO> lines = new ArrayList<CartLineDTO>();
+
+	/** 是否请求中。 */
 	private boolean busy;
 
 	/**
 	 * 构造。
 	 *
-	 * @param parent  父窗口
-	 * @param session 会话
-	 * @param orderController 订单控制器
+	 * @param parent         父窗口
+	 * @param session        会话
+	 * @param cartController 购物车控制器
 	 */
-	public ShoppingCartDialog(Frame parent, Session session, OrderController orderController) {
+	public ShoppingCartDialog(Frame parent, Session session, CartController cartController) {
 		super(parent, "购物车", true);
 		this.parentFrame = parent;
 		this.session = session;
-		this.orderController = orderController;
+		this.cartController = cartController;
 
 		buildGui();
-		refreshView();
-
-		setSize(680, 470);
-		setMinimumSize(new Dimension(600, 360));
+		setSize(700, 470);
+		setMinimumSize(new Dimension(620, 380));
 		setLocationRelativeTo(parent);
+		loadCart();
 	}
 
 	/**
@@ -111,7 +114,7 @@ public class ShoppingCartDialog extends JDialog {
 		JPanel root = new JPanel(new BorderLayout(0, 10));
 		root.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
-		JLabel title = new JLabel("已选商品");
+		JLabel title = new JLabel("已选商品（保存在服务器，换机器也不会丢）");
 		title.setFont(title.getFont().deriveFont(Font.BOLD, 15f));
 		root.add(title, BorderLayout.NORTH);
 
@@ -130,16 +133,17 @@ public class ShoppingCartDialog extends JDialog {
 		root.add(contentPanel, BorderLayout.CENTER);
 		root.add(buildFooter(), BorderLayout.SOUTH);
 		setContentPane(root);
+		render();
 	}
 
 	/**
-	 * 数量列用微调框编辑。
+	 * 数量列用微调框编辑，0 表示移除该商品。
 	 */
 	private void installQuantityEditor() {
 		TableColumn column = table.getColumnModel().getColumn(CartTableModel.COL_QUANTITY);
-		column.setCellEditor(new SpinnerEditor(new SpinnerNumberModel(1, 1, 9999, 1)));
-		column.setPreferredWidth(70);
-		column.setMaxWidth(90);
+		column.setCellEditor(new SpinnerEditor(new SpinnerNumberModel(1, 0, 9999, 1)));
+		column.setPreferredWidth(80);
+		column.setMaxWidth(100);
 	}
 
 	/**
@@ -184,84 +188,207 @@ public class ShoppingCartDialog extends JDialog {
 	}
 
 	/**
+	 * 从服务端加载购物车。
+	 */
+	private void loadCart() {
+		setBusy(true, "正在加载购物车...");
+		AsyncRunner.run(new AsyncRunner.Task<List<CartLineDTO>>() {
+			public List<CartLineDTO> run() throws Exception {
+				return cartController.list(session.token());
+			}
+		}, new AsyncRunner.Success<List<CartLineDTO>>() {
+			public void run(List<CartLineDTO> result) {
+				setBusy(false, null);
+				applyLines(result);
+			}
+		}, new AsyncRunner.Failure() {
+			public void run(Exception error) {
+				setBusy(false, null);
+				totalLabel.setText("加载失败：" + Errors.friendly(error));
+				render();
+			}
+		}, null);
+	}
+
+	/**
+	 * 用最新数据替换本地缓存并重绘。
+	 *
+	 * @param result 服务端返回的购物车
+	 */
+	private void applyLines(List<CartLineDTO> result) {
+		lines = result == null ? new ArrayList<CartLineDTO>() : new ArrayList<CartLineDTO>(result);
+		model.setLines(lines);
+		render();
+	}
+
+	/**
+	 * 重绘空状态、总价与按钮。
+	 */
+	private void render() {
+		contentPanel.removeAll();
+		if (lines.isEmpty()) {
+			contentPanel.add(emptyTip, BorderLayout.CENTER);
+		} else {
+			contentPanel.add(new JScrollPane(table), BorderLayout.CENTER);
+		}
+		BigDecimal total = total();
+		int count = count();
+		totalLabel.setText("共 " + count + " 件，合计：￥" + total.toPlainString());
+		submitButton.setEnabled(!busy && !lines.isEmpty());
+		clearButton.setEnabled(!busy && !lines.isEmpty());
+		contentPanel.revalidate();
+		contentPanel.repaint();
+	}
+
+	/**
+	 * 总金额。
+	 *
+	 * @return 金额，保留两位小数
+	 */
+	private BigDecimal total() {
+		BigDecimal total = BigDecimal.ZERO;
+		for (CartLineDTO line : lines) {
+			ProductDTO product = line.getProduct();
+			if (product != null) {
+				total = total.add(BigDecimal.valueOf(product.getPriceCents(), 2)
+						.multiply(BigDecimal.valueOf(line.getQuantity())));
+			}
+		}
+		return total.setScale(2, RoundingMode.HALF_UP);
+	}
+
+	/**
+	 * 总件数。
+	 *
+	 * @return 件数
+	 */
+	private int count() {
+		int count = 0;
+		for (CartLineDTO line : lines) {
+			count += line.getQuantity();
+		}
+		return count;
+	}
+
+	/**
+	 * 修改某行数量，写回服务端。
+	 *
+	 * @param rowIndex 行号
+	 * @param quantity 目标数量，0 表示移除
+	 */
+	private void changeQuantity(int rowIndex, int quantity) {
+		if (busy || rowIndex < 0 || rowIndex >= lines.size()) {
+			return;
+		}
+		final CartLineDTO line = lines.get(rowIndex);
+		final int target = Math.max(0, quantity);
+		setBusy(true, "正在保存数量...");
+		AsyncRunner.run(new AsyncRunner.Task<List<CartLineDTO>>() {
+			public List<CartLineDTO> run() throws Exception {
+				return cartController.set(session.token(), line.getProductId(), target);
+			}
+		}, new AsyncRunner.Success<List<CartLineDTO>>() {
+			public void run(List<CartLineDTO> result) {
+				setBusy(false, null);
+				applyLines(result);
+				notifyParent();
+			}
+		}, new AsyncRunner.Failure() {
+			public void run(Exception error) {
+				setBusy(false, null);
+				model.fireTableDataChanged();
+				JOptionPane.showMessageDialog(ShoppingCartDialog.this,
+						Errors.friendly(error), "修改数量失败", JOptionPane.WARNING_MESSAGE);
+			}
+		}, null);
+	}
+
+	/**
 	 * 清空购物车。
 	 */
 	private void clearCart() {
-		if (busy || session.isCartEmpty()) {
+		if (busy || lines.isEmpty()) {
 			return;
 		}
 		int answer = JOptionPane.showConfirmDialog(this, "确定清空购物车里的所有商品吗？",
 				"清空购物车", JOptionPane.YES_NO_OPTION);
-		if (answer == JOptionPane.YES_OPTION) {
-			session.clearCart();
-			refreshView();
+		if (answer != JOptionPane.YES_OPTION) {
+			return;
 		}
+		setBusy(true, "正在清空...");
+		AsyncRunner.run(new AsyncRunner.Task<Boolean>() {
+			public Boolean run() throws Exception {
+				return Boolean.valueOf(cartController.clear(session.token()));
+			}
+		}, new AsyncRunner.Success<Boolean>() {
+			public void run(Boolean cleared) {
+				setBusy(false, null);
+				applyLines(new ArrayList<CartLineDTO>());
+				notifyParent();
+			}
+		}, new AsyncRunner.Failure() {
+			public void run(Exception error) {
+				setBusy(false, null);
+				JOptionPane.showMessageDialog(ShoppingCartDialog.this,
+						Errors.friendly(error), "清空失败", JOptionPane.WARNING_MESSAGE);
+			}
+		}, null);
 	}
 
 	/**
 	 * 提交订单。
 	 */
 	private void submitOrder() {
-		if (busy) {
+		if (busy || lines.isEmpty()) {
 			return;
 		}
-		if (session.isCartEmpty()) {
-			JOptionPane.showMessageDialog(this, EMPTY_TIP, "提示", JOptionPane.INFORMATION_MESSAGE);
-			return;
-		}
-		setBusy(true);
-		totalLabel.setText("正在提交订单...");
-
+		setBusy(true, "正在提交订单...");
 		AsyncRunner.run(new AsyncRunner.Task<OrderDto>() {
 			public OrderDto run() throws Exception {
-				return orderController.placeOrder(session.token(), session.cartItems());
+				return cartController.checkout(session.token());
 			}
 		}, new AsyncRunner.Success<OrderDto>() {
 			public void run(OrderDto order) {
-				setBusy(false);
-				session.clearCart();
-				refreshView();
+				setBusy(false, null);
+				applyLines(new ArrayList<CartLineDTO>());
+				notifyParent();
 				ShoppingMessageDialog dialog = new ShoppingMessageDialog(parentFrame, order);
 				dialog.setVisible(true);
 				setVisible(false);
 			}
 		}, new AsyncRunner.Failure() {
 			public void run(Exception error) {
-				setBusy(false);
-				refreshView();
-				JOptionPane.showMessageDialog(ShoppingCartDialog.this, Errors.friendly(error),
-						"提交失败", JOptionPane.WARNING_MESSAGE);
+				setBusy(false, null);
+				JOptionPane.showMessageDialog(ShoppingCartDialog.this,
+						Errors.friendly(error), "提交失败", JOptionPane.WARNING_MESSAGE);
 			}
 		}, null);
 	}
 
 	/**
-	 * 切换忙碌状态。
-	 *
-	 * @param running 是否提交中
+	 * 通知主窗口刷新购物车件数。
 	 */
-	private void setBusy(boolean running) {
-		busy = running;
-		submitButton.setEnabled(!running);
-		clearButton.setEnabled(!running);
-		closeButton.setEnabled(!running);
+	private void notifyParent() {
+		if (parentFrame instanceof MainFrame) {
+			((MainFrame) parentFrame).refreshCartCount();
+		}
 	}
 
 	/**
-	 * 刷新视图。
+	 * 切换忙碌状态。
+	 *
+	 * @param running 是否请求中
+	 * @param message 总价区提示，null 表示按数据重绘
 	 */
-	private void refreshView() {
-		contentPanel.removeAll();
-		if (session.isCartEmpty()) {
-			contentPanel.add(emptyTip, BorderLayout.CENTER);
-		} else {
-			contentPanel.add(new JScrollPane(table), BorderLayout.CENTER);
+	private void setBusy(boolean running, String message) {
+		busy = running;
+		submitButton.setEnabled(!running && !lines.isEmpty());
+		clearButton.setEnabled(!running && !lines.isEmpty());
+		closeButton.setEnabled(!running);
+		table.setEnabled(!running);
+		if (message != null) {
+			totalLabel.setText(message);
 		}
-		model.setItems(session.cartItems());
-		BigDecimal total = session.cartTotal().setScale(2, RoundingMode.HALF_UP);
-		totalLabel.setText("共 " + session.cartCount() + " 件，合计：￥" + total.toPlainString());
-		contentPanel.revalidate();
-		contentPanel.repaint();
 	}
 
 	/**
@@ -278,20 +405,20 @@ public class ShoppingCartDialog extends JDialog {
 
 		private final String[] columns = { "药品名称", "单价", "数量", "小计" };
 
-		private List<CartItemDto> items = new ArrayList<CartItemDto>();
+		private List<CartLineDTO> rows = new ArrayList<CartLineDTO>();
 
 		/**
 		 * 替换数据。
 		 *
-		 * @param newItems 数据
+		 * @param newRows 数据
 		 */
-		void setItems(List<CartItemDto> newItems) {
-			items = newItems;
+		void setLines(List<CartLineDTO> newRows) {
+			rows = newRows;
 			fireTableDataChanged();
 		}
 
 		public int getRowCount() {
-			return items.size();
+			return rows.size();
 		}
 
 		public int getColumnCount() {
@@ -303,7 +430,7 @@ public class ShoppingCartDialog extends JDialog {
 		}
 
 		public boolean isCellEditable(int rowIndex, int columnIndex) {
-			return columnIndex == COL_QUANTITY;
+			return columnIndex == COL_QUANTITY && !busy;
 		}
 
 		public Class<?> getColumnClass(int columnIndex) {
@@ -311,16 +438,17 @@ public class ShoppingCartDialog extends JDialog {
 		}
 
 		public Object getValueAt(int rowIndex, int columnIndex) {
-			CartItemDto item = items.get(rowIndex);
+			CartLineDTO line = rows.get(rowIndex);
+			ProductDTO product = line.getProduct();
 			switch (columnIndex) {
 			case COL_PRODUCT:
-				return item.getProductName();
+				return product == null ? "（商品已下架）" : product.getName();
 			case COL_PRICE:
-				return "￥" + item.getUnitPrice().setScale(2, RoundingMode.HALF_UP).toPlainString();
+				return product == null ? "-" : "￥" + money(product.getPriceCents());
 			case COL_QUANTITY:
-				return item.getQuantity();
+				return line.getQuantity();
 			default:
-				return "￥" + item.subtotal().setScale(2, RoundingMode.HALF_UP).toPlainString();
+				return product == null ? "-" : "￥" + money(product.getPriceCents() * line.getQuantity());
 			}
 		}
 
@@ -338,11 +466,17 @@ public class ShoppingCartDialog extends JDialog {
 					quantity = 1;
 				}
 			}
-			CartItemDto item = items.get(rowIndex);
-			session.updateQuantity(item.getProductId(), quantity);
-			fireTableRowsUpdated(rowIndex, rowIndex);
-			BigDecimal total = session.cartTotal().setScale(2, RoundingMode.HALF_UP);
-			totalLabel.setText("共 " + session.cartCount() + " 件，合计：￥" + total.toPlainString());
+			changeQuantity(rowIndex, quantity);
+		}
+
+		/**
+		 * 分转元文本。
+		 *
+		 * @param cents 分
+		 * @return 两位小数
+		 */
+		private String money(long cents) {
+			return BigDecimal.valueOf(cents, 2).setScale(2, RoundingMode.HALF_UP).toPlainString();
 		}
 	}
 
@@ -379,7 +513,7 @@ public class ShoppingCartDialog extends JDialog {
 				boolean isSelected, int row, int column) {
 			JSpinner spinner = (JSpinner) editorComponent;
 			int current = value instanceof Number ? ((Number) value).intValue() : 1;
-			spinner.setValue(Math.max(1, current));
+			spinner.setValue(Math.max(0, current));
 			return spinner;
 		}
 	}

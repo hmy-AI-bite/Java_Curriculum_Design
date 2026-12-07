@@ -3,6 +3,7 @@ package com.ascent.client;
 import java.io.IOException;
 import java.util.List;
 
+import com.ascent.common.dto.OrderDetailDTO;
 import com.ascent.shared.ApiException;
 import com.ascent.shared.dto.CartItemDto;
 import com.ascent.shared.dto.OrderDto;
@@ -40,6 +41,28 @@ public interface OrderController {
 	 * @throws ApiException 业务失败
 	 */
 	List<OrderDto> listMyOrders(String token) throws IOException, ApiException;
+
+	/**
+	 * 查询订单详情：商品明细、物流信息和状态历史。
+	 *
+	 * @param token   会话令牌
+	 * @param orderId 订单主键（{@link OrderDto#getId()}，不是订单号字符串）
+	 * @return 订单详情
+	 * @throws IOException  网络故障
+	 * @throws ApiException 业务失败，如订单不存在或不属于当前用户
+	 */
+	OrderDetailDTO getOrderDetail(String token, long orderId) throws IOException, ApiException;
+
+	/**
+	 * 确认收货。仅“已发货”的订单可以确认，成功后状态变为“已完成”。
+	 *
+	 * @param token   会话令牌
+	 * @param orderId 订单主键
+	 * @return 更新后的订单详情
+	 * @throws IOException  网络故障
+	 * @throws ApiException 业务失败，如订单未发货
+	 */
+	OrderDetailDTO confirmReceipt(String token, long orderId) throws IOException, ApiException;
 
 	/**
 	 * 关闭底层连接。窗口关闭时必须调用。

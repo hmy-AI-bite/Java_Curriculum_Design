@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.ascent.common.dto.OrderDetailDTO;
 import com.ascent.shared.ApiException;
 import com.ascent.shared.ErrorCode;
 import com.ascent.shared.Protocol;
@@ -54,6 +55,20 @@ public class SocketOrderController implements OrderController {
 			throw new ApiException(ErrorCode.INTERNAL_ERROR, "响应不是订单列表");
 		}
 		return new ArrayList<OrderDto>((List<OrderDto>) data);
+	}
+
+	public OrderDetailDTO getOrderDetail(String token, long orderId)
+			throws IOException, ApiException {
+		Result<?> result = connection.call(Protocol.OP_GET_ORDER_DETAIL, token,
+				Long.valueOf(orderId));
+		return SocketConnection.require(result.getData(), OrderDetailDTO.class);
+	}
+
+	public OrderDetailDTO confirmReceipt(String token, long orderId)
+			throws IOException, ApiException {
+		Result<?> result = connection.call(Protocol.OP_CONFIRM_RECEIPT, token,
+				Long.valueOf(orderId));
+		return SocketConnection.require(result.getData(), OrderDetailDTO.class);
 	}
 
 	public void close() {
