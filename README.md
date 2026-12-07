@@ -1,145 +1,94 @@
 # AscentSys 药品销售管理系统（Java 课程设计）
 
-当前主线是 **W1 后端**：Java 11 + Socket + SQLite + JUnit。
+按课程最新要求，后端使用 **Java 文件持久化**，不使用 SQL、JDBC 或数据库驱动。
+运行时只依赖 Java 标准库；JUnit 仅用于测试。前端 UI 未改，原接口继续兼容，新增业务接口见下方文档。
 
-> 旧版文本服务端（`ProductDataServer`、`Handler`、`DataAccessor`、`ProductDataAccessor`）已移除。
-> 旧 Swing 客户端代码暂时保留在 `src/com/ascent/ui` 和 `src/com/ascent/util`，用于迁移参考；它还没有接入新协议，当前不能直接连新服务端。
+## 构建与运行
+
+```bash
+mvn clean test
+mvn package
+java -jar target/ascent-server-1.0.0-SNAPSHOT-all.jar
+```
+
+在项目根目录运行。入口 `com.ascent.server.ServerMain`，仅监听 `127.0.0.1:5150`。
+这是供 Swing 客户端连接的 Java Socket 服务，浏览器不能直接打开网页。
+配置在 `src/resources/app.properties`，修改配置后重新打包。
+
+本机未配置 mvn 时：
+
+```powershell
+& 'D:/IDEA/IntelliJ IDEA 2026.2.3/plugins/maven-plugin/lib/maven3/bin/mvn.cmd' '-Dmaven.repo.local=I:/AscentSys/.m2/repository' package
+```
+
+演示管理员首次自动创建：`admin / admin123`；已有用户不会被覆盖。
+旧文本里的 `user1 / 1` 可以登录，新注册密码仍要求 6–64 位。
 
 ## 当前架构
 
 ```text
-客户端（A 迁移中）
-   │  Request(op, payload) / Response(code, message, data)
-   ▼
-ServerMain → ClientHandler → RequestDispatcher
-                               ├─ AuthService（已完成）
-                               ├─ ProductService（W2）
-                               └─ OrderService（W2）
-                                      │
-                                      ▼
-                               UserDao / ProductDao / OrderDao
-                                      │
-                                      ▼
-                                  SQLite
+Swing 客户端
+  → SocketServer / ClientHandler（TCP 对象流）
+  → RequestDispatcher / V2Dispatcher（分发与权限）
+  ├→ AuthService / ProductService / OrderService → UserDao / ProductDao / OrderDao
+  └→ CustomerOperations → CartService / RefundService / SupportService / FulfillmentService / ReviewService / InventoryService / StatisticsService
+    → FileStore / StoreState（文件锁、对象序列化、整份原子替换）
+  → data/ascent-store.bin
 ```
 
-- 服务端入口：`com.ascent.server.ServerMain`
-- 默认端口：`127.0.0.1:5150`
-- 数据库：`data/ascent.db`（首次启动自动建表并迁移旧文本数据）
-- 旧数据：`product.db`、`user.db`（UTF-8，仅作为迁移输入）
+- `common`：主线 Request/Response、DTO、数字错误码。
+- `shared`：前端 v2 的 Result/token 契约，原样兼容。
+- `server`：启动、连接管理、协议识别、会话与鉴权。
+- `service`：登录注册、密码哈希、商品、订单、购物车结算、售后退款、客服工单。
+  原业务保留 DAO；跨购物车/订单/库存和退款的业务直接共用 FileStore 事务，避免嵌套锁和拆开提交。
+- `dao`：用 Map/List 查询和修改用户、商品、订单。
+- `store`：Java 标准文件读写、完整快照校验、首次文本导入。
+- `test/com/ascent`：业务、重启、写盘失败、并发、权限和真实 Socket 测试。
 
-## 技术栈
+## 数据如何保存
 
-- Java SE 11（Maven `release=11`）
-- Socket + `ObjectInputStream` / `ObjectOutputStream`
-- SQLite + JDBC（`sqlite-jdbc`）
-- PBKDF2WithHmacSHA256 + 随机盐
-- JUnit 5 + Maven
-- 全项目统一 UTF-8
+运行数据是 `data/ascent-store.bin`，由 ObjectOutputStream 写入用户、商品、订单、购物车、退款记录和客服工单集合。
+每次修改都在独占锁中读取最新数据、完成校验，再写入同目录临时文件，flush 并落盘后原子替换。
+库存和订单在同一份文件中保存，因此失败不会只扣库存而没有订单。
+上一次完整快照保留为 `ascent-store.bin.bak`；损坏文件会报错，不会静默清空。
 
-## 项目结构
+首次启动从原项目 UTF-8 文本 `product.db`、`user.db` 导入；这两个文件虽以 .db 结尾，实际是逗号分隔文本。
+导入完成标记会持久化，清空商品后重启也不会重复导入。
+密码仍保存 PBKDF2 哈希和随机盐，不保存明文。
 
-```text
-AscentSys/
-├─ pom.xml                      Maven 构建
-├─ db/schema.sql                SQLite 建表脚本
-├─ src/resources/app.properties 端口、数据库路径、旧数据路径
-├─ src/com/ascent/
-│  ├─ common/                   协议、DTO、错误码（共享契约）
-│  ├─ server/                   启动、连接处理、请求分发、Session
-│  ├─ service/                  AuthService、PasswordUtil
-│  ├─ dao/                      UserDao、UserRecord
-│  ├─ db/                       Database、SchemaInitializer、DataMigration
-│  ├─ bean/                     旧客户端实体（待迁移）
-│  ├─ ui/                       旧 Swing 客户端（待迁移）
-│  └─ util/                     旧客户端通信/购物车（待迁移）
-├─ test/com/ascent/             JUnit 5 测试
-├─ product.db / user.db         旧数据（UTF-8，迁移输入）
-├─ docs/backend-w1.md           W1 后端说明
-└─ README.md
-```
+`data/`（含个人运行数据和备份）、`target/` 不提交到 Git，也不应作为课程源码一起打包。
+旧版数据不会被新程序读取；若发现旧数据且新文件不存在，服务端提示先迁移，防止丢失已有账号和库存。
 
-`data/`、`target/`、`.m2/` 已在 `.gitignore` 中排除。
+## 已完成的功能
 
-## 快速开始
+- 注册、登录、用户与管理员权限。
+- 商品分类查询、名称/CAS/分子式搜索、详情、管理员新增/修改/删除。
+- 下单数量校验、重复商品合并、服务端重新计算价格、库存不足整单回滚。
+- 并发库存竞争防超卖，保存失败不发布修改。
+- 本人订单查询，保留下单名称和单价快照。
+- 管理员查看订单与登记发货、用户确认收货、运单信息和订单状态历史。
+- 已完成订单商品评价、1–5 星评分、管理员回复、平均分/星级分布与分页查询。
+- 按用户保存购物车、修改数量、移除、清空和整车结算；失败保留原购物车。
+- 整单售后申请、管理员批准/拒绝、状态追踪、金额快照；退款批准与恢复库存原子保存，重复审核不重复恢复。
+- 客服工单创建、关联本人订单、用户/管理员回复和关闭，保存完整对话。
+- 两种协议共用业务层；新接口已接入两种帧格式，旧接口继续兼容。
+- 按商品设置库存预警阈值，查询缺货和低库存商品，购买/退款后实时刷新。
+- 管理员按日期统计订单、退款、净订单金额及净销量排行；只读快照保证查询口径一致。
+- 可执行后端 jar，不需要额外安装任何数据库。
 
-```bash
-# 编译 + 测试
-mvn test
-mvn package
+## 前端与交付状态
 
-# 复制运行依赖
-mvn dependency:copy-dependencies -DoutputDirectory=target/dependency
+前端 UI 未修改，`deliverable/frontend-v2` 尚未合并。后端继续兼容其原有共享类和操作码。
+新功能已完成后端接口，前端仍需增加对应入口并同步共享类；现在不会自动出现新页面。
+退款为课程演示的状态与库存记账，不进行真实资金支付；客服采用异步工单。
+主线 `ui/bean/util` 仍是旧客户端，暂不参与 Maven 编译。
+运行前端 v2 时连接本服务，不要同时启动占用同一端口的 MockServer。
 
-# 启动服务端（Windows 用 ; 分隔，Linux/macOS 用 :）
-java -cp "target/classes;target/dependency/*" com.ascent.server.ServerMain
-```
+接口和兼容规则：[API 说明](docs/api-w2.md)。
+新增 13 个操作及 DTO、状态流转、联调说明：[购物车/售后退款/客服接口](docs/api-business.md)。
+高优先级功能、状态及联调说明：[发货收货、评价、库存预警与统计](docs/api-priority.md)。
+文件存储设计、备份和验收：[文件版后端说明](docs/backend-file-store.md)。
 
-也可以直接在 IntelliJ 里运行 `com.ascent.server.ServerMain`，Working directory 设为项目根目录。
+最新后端协议为 2.3，新增接口与 DTO 见上述文档；完整回归 112 项测试通过。
 
-启动时会自动：
-
-1. 创建 `data/ascent.db` 和四张表；
-2. 第一次启动把 `product.db`/`user.db` 迁移到 SQLite；
-3. 创建管理员账号。
-
-默认账号：
-
-- 管理员：`admin / admin123`
-- 旧数据用户：`user1 / 1`
-
-## 协议
-
-W1 只实现登录/注册；其他操作码在 `RequestDispatcher` 中返回 `NOT_IMPLEMENTED`。
-
-| 操作码 | 含义 | 状态 |
-|---|---|---|
-| 1 | 登录 | 已实现 |
-| 2 | 注册 | 已实现 |
-| 10/11 | 商品列表/详情 | W2 |
-| 20/21 | 创建订单/我的订单 | W2 |
-| 30/31 | 管理员商品增删改 | W2 |
-
-协议对象是 `Request(op, payload)` 和 `Response(code, message, data)`，详见 `docs/backend-w1.md`。
-
-## 已实现
-
-- [x] Maven 构建（Java 11、UTF-8、sqlite-jdbc、JUnit 5）
-- [x] SQLite 四张表：`users/products/orders/order_items`
-- [x] 旧 UTF-8 文本迁移：价格转分、库存去单位、密码哈希
-- [x] PBKDF2WithHmacSHA256 + 随机盐
-- [x] 登录/注册 Service + DAO
-- [x] `Request/Response` 协议、`ClientHandler`、`RequestDispatcher`
-- [x] 服务端线程池、只监听 127.0.0.1
-- [x] JUnit：密码、登录/注册、迁移
-- [x] 默认管理员、旧数据迁移
-- [x] 移除旧版文本服务端
-
-## 待完善
-
-- [ ] **客户端迁移**：A 把旧 Swing 客户端接到新 `Request/Response` 协议
-- [ ] **商品模块**：`ProductDao/ProductService`、列表/搜索/详情、管理员 CRUD
-- [ ] **订单模块**：`OrderDao/OrderService`、库存校验、事务回滚、订单查询
-- [ ] **权限**：管理员操作在服务端用 `ClientSession` 校验
-- [ ] **统一入口**：`Launcher` 支持 `server/migrate/client/all`
-- [ ] **可执行 jar**：Maven shade 打 fat jar
-- [ ] **测试**：库存不足回滚、并发下单、权限拒绝
-- [ ] **清理旧客户端**：迁移完成后删除 `ui/` 和旧 `util/` 代码
-
-## 课程设计点
-
-- 面向对象分层：DTO / Service / DAO
-- 集合与泛型：`List<ProductDTO>`、`Map`、`JTable` 数据模型（迁移后）
-- 异常处理：`AppException` + 错误码
-- I/O 与编码：旧文本 UTF-8 迁移
-- 多线程：服务端 `ExecutorService`、客户端 `SwingWorker`（迁移后）
-- 网络：Socket + 对象序列化
-- JDBC：`PreparedStatement`、事务
-- 安全：PBKDF2 + 盐、服务端 Session 鉴权
-- 测试与构建：JUnit 5、Maven
-
-## 说明
-
-- 旧版文本服务端已删除，不再通过 `ProductDataServer` 启动。
-- 旧 Swing 客户端尚未迁移，当前只作为 W2 的迁移参考，不要用它连新服务端。
-- 详细的后端启动、W2 TODO 和踩坑提示见 [docs/backend-w1.md](docs/backend-w1.md)。
+项目总结报告：[Word 报告](docs/AscentSys项目总结报告.docx)；[2026-12-07 验收记录](docs/verification-20261207.txt)。

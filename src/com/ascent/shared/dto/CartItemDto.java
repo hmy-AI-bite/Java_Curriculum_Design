@@ -10,7 +10,7 @@ import java.math.RoundingMode;
  * <p>
  * 客户端提交订单时只保证 {@link #productId} 和 {@link #quantity} 可信；
  * {@link #productName} 和 {@link #unitPrice} 只用于界面展示，服务端下单时
- * <b>必须重新从数据库读价格和库存</b>，不能直接采信客户端传的单价。
+ * <b>必须重新从服务端存储读价格和库存</b>，不能直接采信客户端传的单价。
  * </p>
  *
  * @author ascent

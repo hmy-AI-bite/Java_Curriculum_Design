@@ -4,7 +4,7 @@ package com.ascent.common;
  * 统一错误码。
  *
  * <p>提示：服务端返回给客户端的 message 要能直接给用户看，
- * 但不要把 SQL 异常、堆栈、数据库路径等内部信息返回给客户端。</p>
+ * 但不要把 文件异常、堆栈、内部路径等内部信息返回给客户端。</p>
  */
 public final class ErrorCode {
 

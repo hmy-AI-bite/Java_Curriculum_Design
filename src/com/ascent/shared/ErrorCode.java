@@ -31,6 +31,9 @@ public final class ErrorCode {
 	/** 商品不存在。 */
 	public static final String PRODUCT_NOT_FOUND = "PRODUCT_NOT_FOUND";
 
+	/** 新业务资源不存在，或不属于当前用户。 */
+	public static final String NOT_FOUND = "NOT_FOUND";
+
 	/** 库存不足。 */
 	public static final String STOCK_NOT_ENOUGH = "STOCK_NOT_ENOUGH";
 
@@ -40,7 +43,7 @@ public final class ErrorCode {
 	/** 购物车为空。 */
 	public static final String EMPTY_CART = "EMPTY_CART";
 
-	/** 数据库错误。 */
+	/** 文件存储访问错误（名称为兼容现有客户端保留）。 */
 	public static final String DB_ERROR = "DB_ERROR";
 
 	/** 服务端内部错误。 */

@@ -20,9 +20,15 @@ public final class ProductDTO implements Serializable {
     private final long priceCents;
     private final int stock;
     private final String category;
+    private final String spec;
 
     public ProductDTO(long id, String name, String cas, String image, String formula,
                       long priceCents, int stock, String category) {
+        this(id, name, cas, image, formula, priceCents, stock, category, null);
+    }
+
+    public ProductDTO(long id, String name, String cas, String image, String formula,
+                      long priceCents, int stock, String category, String spec) {
         this.id = id;
         this.name = name;
         this.cas = cas;
@@ -31,6 +37,7 @@ public final class ProductDTO implements Serializable {
         this.priceCents = priceCents;
         this.stock = stock;
         this.category = category;
+        this.spec = spec;
     }
 
     public long getId() {
@@ -63,6 +70,10 @@ public final class ProductDTO implements Serializable {
 
     public String getCategory() {
         return category;
+    }
+
+    public String getSpec() {
+        return spec;
     }
 
     @Override
