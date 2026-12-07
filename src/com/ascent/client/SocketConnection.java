@@ -47,6 +47,44 @@ public class SocketConnection {
 	/** 输入流。 */
 	private ObjectInputStream in;
 
+	/** 全局续期钩子，由界面层注册；null 表示不自动续期。 */
+	private static volatile Renewer renewer;
+
+	/** 本连接是否允许自动续期；登录连接必须关闭，否则会递归。 */
+	private boolean renewEnabled = true;
+
+	/**
+	 * 续期钩子：连接断开时用它把旧 token 换成新的。
+	 */
+	public interface Renewer {
+
+		/**
+		 * 换一个新 token。
+		 *
+		 * @param oldToken 失效的 token
+		 * @return 新 token，无法续期返回 null
+		 */
+		String renew(String oldToken);
+	}
+
+	/**
+	 * 注册全局续期钩子。
+	 *
+	 * @param hook 钩子，null 表示取消
+	 */
+	public static void setRenewer(Renewer hook) {
+		renewer = hook;
+	}
+
+	/**
+	 * 是否允许自动续期（登录连接应设为 false）。
+	 *
+	 * @param enabled 允许为 true
+	 */
+	public void setRenewEnabled(boolean enabled) {
+		this.renewEnabled = enabled;
+	}
+
 	/**
 	 * 连接默认服务器。
 	 */
@@ -68,6 +106,12 @@ public class SocketConnection {
 	/**
 	 * 发一次请求并等待响应。
 	 *
+	 * <p>
+	 * 如果连接断开并且第一个参数是字符串 token，会先尝试一次自动续期
+	 * （{@link #setRenewer(Renewer)}），成功后用新 token 重试一次；
+	 * 续期失败才把 IO 异常抛给调用方。
+	 * </p>
+	 *
 	 * @param opCode  操作码
 	 * @param payload 参数，按协议约定顺序
 	 * @return 服务端返回的结果（一定是成功的，失败已转成异常）
@@ -76,6 +120,72 @@ public class SocketConnection {
 	 */
 	public synchronized Result<?> call(int opCode, Object... payload)
 			throws IOException, ApiException {
+		try {
+			return callOnce(opCode, payload);
+		} catch (ApiException error) {
+			// 服务端重启后旧 token 失效，但连接本身是好的，返回的是业务错误；
+			// 这种情况也要续期一次，否则用户会看到“请重新登录”。
+			if (!isSessionExpired(error)) {
+				throw error;
+			}
+			String renewed = renewOnce(payload);
+			if (renewed == null) {
+				throw error;
+			}
+			payload[0] = renewed;
+			return callOnce(opCode, payload);
+		} catch (IOException error) {
+			String renewed = renewOnce(payload);
+			if (renewed == null) {
+				throw error;
+			}
+			payload[0] = renewed;
+			return callOnce(opCode, payload);
+		}
+	}
+
+	/**
+	 * 判断业务失败是不是“会话失效”。
+	 *
+	 * @param error 业务异常
+	 * @return 是返回 true
+	 */
+	private static boolean isSessionExpired(ApiException error) {
+		return ErrorCode.UNAUTHENTICATED.equals(error.getErrorCode());
+	}
+
+	/**
+	 * 连接断开时调用续期钩子换一个新 token。
+	 *
+	 * @param payload 请求参数
+	 * @return 新 token，无法续期返回 null
+	 */
+	private String renewOnce(Object[] payload) {
+		Renewer hook = renewer;
+		if (!renewEnabled || hook == null || payload.length == 0 || !(payload[0] instanceof String)) {
+			return null;
+		}
+		String oldToken = (String) payload[0];
+		if (oldToken == null || oldToken.isEmpty()) {
+			return null;
+		}
+		try {
+			return hook.renew(oldToken);
+		} catch (RuntimeException ignored) {
+			return null;
+		}
+	}
+
+	/**
+	 * 真正发一次请求。
+	 *
+	 * @param opCode  操作码
+	 * @param payload 参数
+	 * @return 结果
+	 * @throws IOException  网络故障
+	 * @throws ApiException 业务失败
+	 */
+	private Result<?> callOnce(int opCode, Object... payload) throws IOException, ApiException {
 		ensureConnected();
 		try {
 			// 清空对象句柄缓存：否则同一个 DTO 第二次发送会被写成引用，

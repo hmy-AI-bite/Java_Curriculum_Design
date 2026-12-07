@@ -23,18 +23,22 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
+import com.ascent.client.AuthController;
 import com.ascent.client.CartController;
 import com.ascent.client.OrderController;
 import com.ascent.client.ProductController;
 import com.ascent.client.Session;
+import com.ascent.client.SocketAuthController;
 import com.ascent.client.SocketCartController;
 import com.ascent.client.ReviewController;
 import com.ascent.client.SocketReviewController;
 import com.ascent.client.SocketSupportController;
 import com.ascent.client.SupportController;
+import com.ascent.client.SocketConnection;
 import com.ascent.client.SocketOrderController;
 import com.ascent.client.SocketProductController;
 import com.ascent.common.dto.CartLineDTO;
+import com.ascent.shared.dto.LoginResult;
 
 /**
  * 主窗口。
@@ -74,6 +78,12 @@ public class MainFrame extends JFrame {
 	/** 售后/工单/管理端控制器。 */
 	protected final SupportController supportController;
 
+	/** 认证控制器：断线自动续期时复用。 */
+	private final AuthController authController;
+
+	/** 续期锁：多个后台任务同时断线时只登录一次。 */
+	private final Object renewLock = new Object();
+
 	/** 购物车总件数，由服务端同步而来，只用于状态栏展示。 */
 	protected int cartCount;
 
@@ -95,6 +105,15 @@ public class MainFrame extends JFrame {
 		this.cartController = new SocketCartController();
 		this.reviewController = new SocketReviewController();
 		this.supportController = new SocketSupportController();
+		this.authController = new SocketAuthController();
+
+		// 断线续期：任意连接读到 IO 异常时，用内存里的账号密码重新登录，
+		// 换到新 token 后自动重试一次原请求。登录连接本身禁用了续期，不会递归。
+		SocketConnection.setRenewer(new SocketConnection.Renewer() {
+			public String renew(String oldToken) {
+				return renewSession(oldToken);
+			}
+		});
 
 		setTitle("欢迎使用 AscentSys 药品销售管理系统");
 		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -230,7 +249,37 @@ public class MainFrame extends JFrame {
 					javax.swing.JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}
-		new AdminDialog(this, session, supportController, productController).setVisible(true);
+		new AdminDialog(this, session, supportController, productController, reviewController).setVisible(true);
+	}
+
+	/**
+	 * 用内存里的账号密码重新登录，并把新 token 写回会话。
+	 *
+	 * <p>
+	 * 由 {@link SocketConnection} 在读到 IO 异常时调用；多个后台任务同时断线时
+	 * 只真正登录一次，其它任务直接拿到新 token。
+	 * </p>
+	 *
+	 * @param oldToken 失效的 token
+	 * @return 新 token；无法续期返回 null
+	 */
+	private String renewSession(String oldToken) {
+		if (!session.canRelogin()) {
+			return null;
+		}
+		synchronized (renewLock) {
+			String current = session.token();
+			if (current != null && !current.equals(oldToken)) {
+				return current;
+			}
+			try {
+				LoginResult fresh = authController.login(session.username(), session.password());
+				session.update(fresh);
+				return fresh.getToken();
+			} catch (Exception error) {
+				return null;
+			}
+		}
 	}
 
 	/**
@@ -365,6 +414,8 @@ public class MainFrame extends JFrame {
 		cartController.close();
 		reviewController.close();
 		supportController.close();
+		authController.close();
+		SocketConnection.setRenewer(null);
 	}
 
 	/**

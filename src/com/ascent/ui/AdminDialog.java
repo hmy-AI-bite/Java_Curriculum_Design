@@ -26,12 +26,17 @@ import javax.swing.JTextField;
 import javax.swing.table.AbstractTableModel;
 
 import com.ascent.client.ProductController;
+import com.ascent.client.ReviewController;
 import com.ascent.client.Session;
 import com.ascent.client.SupportController;
 import com.ascent.common.dto.OrderDetailDTO;
+import com.ascent.common.dto.ProductReviewDTO;
 import com.ascent.common.dto.ProductSalesDTO;
 import com.ascent.common.dto.RefundDTO;
 import com.ascent.common.dto.RefundReviewRequest;
+import com.ascent.common.dto.ReviewPageDTO;
+import com.ascent.common.dto.ReviewQuery;
+import com.ascent.common.dto.ReviewReplyRequest;
 import com.ascent.common.dto.ShipOrderRequest;
 import com.ascent.common.dto.StatisticsDTO;
 import com.ascent.common.dto.StatisticsQuery;
@@ -50,17 +55,21 @@ public final class AdminDialog extends JDialog {
 	private final Session session;
 	private final SupportController support;
 	private final ProductController products;
+	private final ReviewController reviews;
 
 	private final ProductTableModel productModel = new ProductTableModel();
 	private final OrderTableModel orderModel = new OrderTableModel();
 	private final StockTableModel stockModel = new StockTableModel();
 	private final RefundTableModel refundModel = new RefundTableModel();
 	private final TicketTableModel ticketModel = new TicketTableModel();
+	private final ReviewTableModel reviewModel = new ReviewTableModel();
 	private final JTable productTable = new JTable(productModel);
 	private final JTable orderTable = new JTable(orderModel);
 	private final JTable stockTable = new JTable(stockModel);
 	private final JTable refundTable = new JTable(refundModel);
 	private final JTable ticketTable = new JTable(ticketModel);
+	private final JTable reviewTable = new JTable(reviewModel);
+	private final JTextField reviewProductField = new JTextField("1", 6);
 	private final JTextField fromField = new JTextField(9);
 	private final JTextField toField = new JTextField(9);
 	private final JTextArea statsArea = new JTextArea(12, 60);
@@ -69,16 +78,19 @@ public final class AdminDialog extends JDialog {
 	/**
 	 * 构造。
 	 *
-	 * @param owner   父窗口
-	 * @param session 会话（必须是管理员）
-	 * @param support 管理端控制器
+	 * @param owner    父窗口
+	 * @param session  会话（必须是管理员）
+	 * @param support  管理端控制器
 	 * @param products 商品控制器（用于读取全部商品）
+	 * @param reviews  评价控制器（用于回复评价）
 	 */
-	public AdminDialog(Frame owner, Session session, SupportController support, ProductController products) {
+	public AdminDialog(Frame owner, Session session, SupportController support, ProductController products,
+			ReviewController reviews) {
 		super(owner, "管理后台", true);
 		this.session = session;
 		this.support = support;
 		this.products = products;
+		this.reviews = reviews;
 		buildGui();
 		setSize(980, 620);
 		setMinimumSize(new Dimension(860, 520));
@@ -88,6 +100,7 @@ public final class AdminDialog extends JDialog {
 		loadStock();
 		loadRefunds();
 		loadTickets();
+		loadReviews();
 	}
 
 	private void buildGui() {
@@ -105,6 +118,7 @@ public final class AdminDialog extends JDialog {
 		tabs.addTab("经营统计", buildStatisticsTab());
 		tabs.addTab("售后审核", buildRefundTab());
 		tabs.addTab("工单处理", buildTicketTab());
+		tabs.addTab("评价管理", buildReviewTab());
 		root.add(tabs, BorderLayout.CENTER);
 
 		JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
@@ -571,6 +585,90 @@ public final class AdminDialog extends JDialog {
 		}, null);
 	}
 
+	/* ---------------- 评价 ---------------- */
+
+	private JPanel buildReviewTab() {
+		JPanel panel = new JPanel(new BorderLayout(0, 6));
+		panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+
+		JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+		top.add(new JLabel("商品 ID"));
+		top.add(reviewProductField);
+		JButton reload = button("刷新", e -> loadReviews());
+		top.add(reload);
+		JButton reply = button("回复选中", e -> replyReview());
+		top.add(reply);
+		panel.add(top, BorderLayout.NORTH);
+
+		reviewTable.setRowHeight(24);
+		reviewTable.setFillsViewportHeight(true);
+		reviewTable.getTableHeader().setReorderingAllowed(false);
+		panel.add(new JScrollPane(reviewTable), BorderLayout.CENTER);
+		return panel;
+	}
+
+	/**
+	 * 读取当前商品 ID 的评价（第一页，最多 50 条）。
+	 */
+	private void loadReviews() {
+		final long productId;
+		try {
+			productId = Long.parseLong(reviewProductField.getText().trim());
+		} catch (NumberFormatException error) {
+			statusLabel.setText("商品 ID 必须是数字");
+			return;
+		}
+		AsyncRunner.run(new AsyncRunner.Task<ReviewPageDTO>() {
+			public ReviewPageDTO run() throws Exception {
+				return reviews.list(new ReviewQuery(productId, 0, 1, 50));
+			}
+		}, new AsyncRunner.Success<ReviewPageDTO>() {
+			public void run(ReviewPageDTO page) {
+				reviewModel.setRows(page == null ? null : page.getRows());
+				statusLabel.setText("商品 " + productId + " 共 " + (page == null ? 0 : page.getMatchedCount()) + " 条评价");
+			}
+		}, new AsyncRunner.Failure() {
+			public void run(Exception error) {
+				statusLabel.setText("评价加载失败：" + Errors.friendly(error));
+			}
+		}, null);
+	}
+
+	/**
+	 * 回复选中的评价（协议 330）。
+	 */
+	private void replyReview() {
+		int row = reviewTable.getSelectedRow();
+		if (row < 0) {
+			JOptionPane.showMessageDialog(this, "先选中评价", "提示", JOptionPane.INFORMATION_MESSAGE);
+			return;
+		}
+		ProductReviewDTO review = reviewModel.row(row);
+		String text = JOptionPane.showInputDialog(this, "回复「" + review.getContent() + "」", review.getAdminReply());
+		if (text == null) {
+			return;
+		}
+		final String reply = text.trim();
+		if (reply.isEmpty()) {
+			return;
+		}
+		AsyncRunner.run(new AsyncRunner.Task<String>() {
+			public String run() throws Exception {
+				reviews.reply(session.token(), new ReviewReplyRequest(review.getId(), reply));
+				return "ok";
+			}
+		}, new AsyncRunner.Success<String>() {
+			public void run(String ignored) {
+				statusLabel.setText("已回复评价 #" + review.getId());
+				loadReviews();
+			}
+		}, new AsyncRunner.Failure() {
+			public void run(Exception error) {
+				statusLabel.setText("回复失败：" + Errors.friendly(error));
+			}
+		}, null);
+	}
+
 	/* ---------------- 工具 ---------------- */
 
 	private static JButton button(String text, java.awt.event.ActionListener listener) {
@@ -625,6 +723,50 @@ public final class AdminDialog extends JDialog {
 	}
 
 	/* ---------------- 表格模型 ---------------- */
+
+	private static final class ReviewTableModel extends AbstractTableModel {
+
+		private static final long serialVersionUID = 1L;
+		private final String[] columns = { "用户", "评分", "内容", "回复", "时间" };
+		private List<ProductReviewDTO> rows = new ArrayList<ProductReviewDTO>();
+
+		void setRows(List<ProductReviewDTO> newRows) {
+			rows = newRows == null ? new ArrayList<ProductReviewDTO>() : newRows;
+			fireTableDataChanged();
+		}
+
+		ProductReviewDTO row(int index) {
+			return rows.get(index);
+		}
+
+		public int getRowCount() {
+			return rows.size();
+		}
+
+		public int getColumnCount() {
+			return columns.length;
+		}
+
+		public String getColumnName(int column) {
+			return columns[column];
+		}
+
+		public Object getValueAt(int rowIndex, int columnIndex) {
+			ProductReviewDTO row = rows.get(rowIndex);
+			switch (columnIndex) {
+			case 0:
+				return row.getAuthorName();
+			case 1:
+				return row.getRating() + " 分";
+			case 2:
+				return row.getContent();
+			case 3:
+				return row.getAdminReply() == null ? "-" : row.getAdminReply();
+			default:
+				return row.getCreatedAt() == null ? "-" : row.getCreatedAt().replace('T', ' ');
+			}
+		}
+	}
 
 	private static final class ProductTableModel extends AbstractTableModel {
 

@@ -260,7 +260,7 @@ public class LoginFrame extends JFrame {
 			public void run(LoginResult result) {
 				setBusy(false);
 				closeController();
-				openMainFrame(new Session(result));
+				openMainFrame(new Session(result, username, pwd));
 			}
 		}, new AsyncRunner.Failure() {
 			public void run(Exception error) {

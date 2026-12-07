@@ -147,19 +147,22 @@ SocketAuthController 等 → SocketConnection（一个连接，同步请求-响�
 - 管理后台（`Ctrl+M`）只对 `admin` 账号可见，六个页签：商品管理、订单发货、库存预警、经营统计、售后审核、工单处理；
 - 评价只能对「已完成」订单提交，商品详情页可以只看评价。
 
-联调证据：`docs/screenshots/cart-v2.png`（服务端购物车）、`orders-v2.png`（我的订单）、`review.png`（商品评价）、`ticket.png`（工单对话）、`admin.png` / `admin-orders.png` / `admin-stock.png` / `admin-stats.png`（管理后台各页签）。
+联调证据：`docs/screenshots/cart-v2.png`（服务端购物车）、`orders-v2.png`（我的订单）、`review.png`（商品评价）、`ticket.png`（工单对话）、`review-filter.png`（评价筛选）、`admin.png` / `admin-orders.png` / `admin-stock.png` / `admin-stats.png` / `admin-review.png`（管理后台各页签）。
 
-仍然待做：
+本次补齐的四项：
 
-| 优先级 | 功能 | 协议操作码 | 说明 |
-|---|---|---|---|
-| 低 | 管理员回复评价 | 330 | 控制器已实现（`ReviewController.reply`），暂无界面入口 |
-| 低 | 评价列表分页 / 按星级筛选 | 106 | 目前只展示第一页全部 |
-| 低 | 断线自动重试登录 | — | 当前只提示，需用户重新登录 |
+| 功能 | 协议操作码 | 实现位置 |
+|---|---|---|
+| 管理员回复评价 | 330 | 管理后台「评价管理」页签：按商品 ID 查询、选中后回复（`AdminDialog.replyReview`） |
+| 评价分页 + 按星级筛选 | 106 | `ReviewDialog` 顶部增加「星级」下拉与「上一页/下一页」，每页 10 条，标题显示匹配总数 |
+| 断线自动重试登录 | 200 | `SocketConnection` 遇到 IO 故障或 `UNAUTHENTICATED` 时调用续期钩子，登录成功后用新 token 重试一次；`MainFrame` 注册钩子，`Session` 在内存里保存账号密码（不落盘） |
+| 客户端纳入 Maven 编译 | — | `pom.xml` 去掉 `ui` 的 exclude，并把 `src/images` 打成资源 |
+
+断线续期的验证：`_check/ReloginProbe` 用过期 token 调购物车接口，客户端自动重新登录后请求成功（token 由 `4970c742` 换成 `cf97a978`）。
 
 另外：
 
-- [ ] `pom.xml` 目前仍 `exclude` `ui/bean/util`，客户端要单独 `javac`；后续可把新包纳入 Maven 编译；
+- [ ] 本机没有 Maven（`mvn` 与本地仓库都不存在），`mvn` 编译/打包未在本机验证，只用 `javac -encoding UTF-8 --release 11` 全量编译通过；
 - [ ] `docs/client-v2-protocol.md` 里「数据源换 SQLite」的表述已过时，按文件存储更新。
 
 ---

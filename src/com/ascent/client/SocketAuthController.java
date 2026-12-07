@@ -33,6 +33,8 @@ public class SocketAuthController implements AuthController {
 	 */
 	public SocketAuthController(String host, int port) {
 		connection = new SocketConnection(host, port);
+		// 登录本身不能走自动续期，否则续期失败时会递归调用登录
+		connection.setRenewEnabled(false);
 	}
 
 	public LoginResult login(String username, String password) throws IOException, ApiException {

@@ -47,6 +47,15 @@ public final class ReviewDialog extends JDialog {
 	private JComboBox<String> ratingBox;
 	private JButton submitButton;
 
+	/** 星级筛选：索引 0 表示全部。 */
+	private JComboBox<String> filterBox;
+	private JLabel pagerLabel;
+	private JButton prevPageButton;
+	private JButton nextPageButton;
+	private int page = 1;
+	private int pageSize = 10;
+	private int matched;
+
 	/**
 	 * 只读查看某商品的评价。
 	 *
@@ -128,6 +137,7 @@ public final class ReviewDialog extends JDialog {
 		tableScroll.setPreferredSize(new Dimension(600, 200));
 
 		JPanel center = new JPanel(new BorderLayout(0, 8));
+		center.add(buildFilterBar(), BorderLayout.NORTH);
 		center.add(tableScroll, BorderLayout.CENTER);
 		if (writable) {
 			center.add(buildWriteForm(), BorderLayout.SOUTH);
@@ -141,6 +151,64 @@ public final class ReviewDialog extends JDialog {
 		footer.add(close);
 		root.add(footer, BorderLayout.SOUTH);
 		setContentPane(root);
+	}
+
+	private JPanel buildFilterBar() {
+		JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+		bar.add(new JLabel("星级"));
+		filterBox = new JComboBox<String>(new String[] { "全部", "5 分", "4 分", "3 分", "2 分", "1 分" });
+		filterBox.addActionListener(e -> {
+			page = 1;
+			loadReviews();
+		});
+		bar.add(filterBox);
+
+		pagerLabel = new JLabel("第 1 页");
+		prevPageButton = new JButton("上一页");
+		nextPageButton = new JButton("下一页");
+		UiTheme.polish(prevPageButton);
+		UiTheme.polish(nextPageButton);
+		prevPageButton.setEnabled(false);
+		nextPageButton.setEnabled(false);
+		prevPageButton.addActionListener(e -> {
+			if (page > 1) {
+				page--;
+				loadReviews();
+			}
+		});
+		nextPageButton.addActionListener(e -> {
+			if (page < totalPages()) {
+				page++;
+				loadReviews();
+			}
+		});
+		bar.add(prevPageButton);
+		bar.add(pagerLabel);
+		bar.add(nextPageButton);
+		return bar;
+	}
+
+	/**
+	 * 总页数（至少 1 页）。
+	 *
+	 * @return 页数
+	 */
+	private int totalPages() {
+		int pages = (matched + pageSize - 1) / pageSize;
+		return Math.max(pages, 1);
+	}
+
+	/**
+	 * 当前星级筛选值，0 表示全部。
+	 *
+	 * @return 星级 0-5
+	 */
+	private int currentRating() {
+		if (filterBox == null) {
+			return 0;
+		}
+		int index = filterBox.getSelectedIndex();
+		return index <= 0 ? 0 : 6 - index;
 	}
 
 	private JPanel buildWriteForm() {
@@ -175,24 +243,40 @@ public final class ReviewDialog extends JDialog {
 		}
 		summary.setText("正在加载...");
 		final long id = productId.longValue();
+		final int rating = currentRating();
+		final int requestPage = page;
 		AsyncRunner.run(new AsyncRunner.Task<ReviewPageDTO>() {
 			public ReviewPageDTO run() throws Exception {
-				return reviews.list(new ReviewQuery(id, 0, 1, 50));
+				return reviews.list(new ReviewQuery(id, rating, requestPage, pageSize));
 			}
 		}, new AsyncRunner.Success<ReviewPageDTO>() {
-			public void run(ReviewPageDTO page) {
-				model.setRows(page == null ? null : page.getRows());
-				BigDecimal average = page == null ? null : page.getAverageRating();
-				long count = page == null ? 0 : page.getReviewCount();
+			public void run(ReviewPageDTO page2) {
+				model.setRows(page2 == null ? null : page2.getRows());
+				BigDecimal average = page2 == null ? null : page2.getAverageRating();
+				long count = page2 == null ? 0 : page2.getReviewCount();
+				matched = page2 == null ? 0 : (int) page2.getMatchedCount();
 				summary.setText(count == 0 ? "暂无评价"
 						: "共 " + count + " 条，平均 " + (average == null ? "-"
 								: average.setScale(1, java.math.RoundingMode.HALF_UP).toPlainString()) + " 分");
+				updatePager();
 			}
 		}, new AsyncRunner.Failure() {
 			public void run(Exception error) {
 				summary.setText("加载失败：" + Errors.friendly(error));
 			}
 		}, null);
+	}
+
+	/**
+	 * 刷新分页控件。
+	 */
+	private void updatePager() {
+		if (pagerLabel == null) {
+			return;
+		}
+		pagerLabel.setText("第 " + page + " / " + totalPages() + " 页 · 匹配 " + matched + " 条");
+		prevPageButton.setEnabled(page > 1);
+		nextPageButton.setEnabled(page < totalPages());
 	}
 
 	private void submit() {

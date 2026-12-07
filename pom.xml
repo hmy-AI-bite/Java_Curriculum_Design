@@ -44,6 +44,13 @@
             <resource>
                 <directory>src/resources</directory>
             </resource>
+            <!-- 商品结构图等界面资源：jar 里要能从 /images/xx.jpg 读到 -->
+            <resource>
+                <directory>src</directory>
+                <includes>
+                    <include>images/**</include>
+                </includes>
+            </resource>
         </resources>
 
         <plugins>
@@ -54,10 +61,9 @@
                 <configuration>
                     <release>11</release>
                     <encoding>UTF-8</encoding>
-                    <!-- W1 先排除旧代码；等前端迁移到新包后删掉这三行 exclude -->
+                    <!-- 客户端已迁到新包，ui 参与编译；bean/util 是 v1 遗留代码，仍排除 -->
                     <excludes>
                         <exclude>com/ascent/bean/**</exclude>
-                        <exclude>com/ascent/ui/**</exclude>
                         <exclude>com/ascent/util/**</exclude>
                     </excludes>
                 </configuration>
