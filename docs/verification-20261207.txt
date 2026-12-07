@@ -1,0 +1,37 @@
+AscentSys backend verification record
+Date: 2026-12-07 (Asia/Shanghai)
+Code baseline: cbe5fe5
+Protocol: 2.3
+
+Command: mvn -B -o -Dmaven.repo.local=I:/AscentSys/.m2/repository clean test package
+Result: BUILD SUCCESS; 112 tests, 0 failures, 0 errors, 0 skipped
+
+com.ascent.server.AdminMetricsProtocolTest: 2 passed
+com.ascent.server.CustomerProtocolTest: 3 passed
+com.ascent.server.PriorityProtocolTest: 2 passed
+com.ascent.server.RequestDispatcherTest: 6 passed
+com.ascent.server.SocketIntegrationTest: 10 passed
+com.ascent.server.TokenSessionsTest: 2 passed
+com.ascent.server.V2DispatcherTest: 5 passed
+com.ascent.service.AuthServiceTest: 6 passed
+com.ascent.service.CustomerServicesTest: 18 passed
+com.ascent.service.FulfillmentReviewTest: 13 passed
+com.ascent.service.InventoryStatisticsTest: 14 passed
+com.ascent.service.OrderServiceTest: 11 passed
+com.ascent.service.PasswordUtilTest: 3 passed
+com.ascent.service.ProductServiceTest: 6 passed
+com.ascent.store.FileStoreTest: 6 passed
+com.ascent.store.LegacyTextImporterTest: 5 passed
+
+Actual packaged-server verification:
+PASS actual jar: catalog/CRUD, auth/permissions, cart/checkout, shipping/receipt, reviews, support, refund approve/reject, stock alerts, net metrics
+PASS restart: accounts/login, order states, cart, stock/thresholds, reviews/replies, support, metrics; old tokens invalidated
+PASS existing data copy: users=9, products=11, orders=0
+PASS formal runtime files unchanged; owned servers stopped
+
+Artifact: target/ascent-server-1.0.0-SNAPSHOT-all.jar (ignored build output)
+Artifact SHA256: 08f34b231cf0145a27832db78768f4ba6b9e99c7ce2e2cef6f0bc745ae491cf8
+
+No SQL scripts, old database classes or SQLite drivers in the executable jar.
+Java compile target: 11. Verification runtime: JDK 25.0.4.1 on Windows.
+Tests do not establish throughput or end-to-end Swing UI coverage.

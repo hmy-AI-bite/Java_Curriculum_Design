@@ -90,3 +90,5 @@ Swing 客户端
 文件存储设计、备份和验收：[文件版后端说明](docs/backend-file-store.md)。
 
 最新后端协议为 2.3，新增接口与 DTO 见上述文档；完整回归 112 项测试通过。
+
+项目总结报告：[Word 报告](docs/AscentSys项目总结报告.docx)；[2026-12-07 验收记录](docs/verification-20261207.txt)。
