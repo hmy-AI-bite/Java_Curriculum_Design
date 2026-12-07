@@ -126,35 +126,40 @@ SocketAuthController 等 → SocketConnection（一个连接，同步请求-响�
 
 ## 六、已接入的后端能力与下一步
 
-本轮已把两个高优先级接口接进客户端（只改 `client`/`ui`，**未动后端**）：
+本轮已把后端 2.x 的业务接口基本接进客户端（只改 `client`/`ui`，**未动后端**）：
 
 | 功能 | 协议操作码 | 前端位置 |
 |---|---|---|
 | 服务端购物车（加购 / 改数量 / 清空 / 结算） | 210 / 211 / 212 / 213 | `client/CartController`、`client/SocketCartController`、`ui/ShoppingCartDialog` |
 | 订单状态（我的订单 / 详情 / 确认收货） | 202 / 203 | `ui/OrderHistoryDialog`、`ui/OrderDetailDialog`、`MainFrame`「我的订单」菜单 |
+| 售后退款（申请 / 我的记录 / 审核） | 220 / 221 / 310 / 311 | `client/SupportController`、`ui/RefundDialog`、`OrderDetailDialog`「申请售后」、`AdminDialog`「售后审核」 |
+| 商品评价（查看 / 提交） | 106 / 240 | `client/ReviewController`、`ui/ReviewDialog`、`ProductDetailsDialog`「查看评价」、`OrderDetailDialog`「评价商品」 |
+| 客服工单（新建 / 回复 / 关闭 / 处理） | 230–233 / 320 | `ui/TicketDialog`（我的工单）、`AdminDialog`「工单处理」 |
+| 管理端商品 CRUD | 300 / 301 / 302 | `AdminDialog`「商品管理」 |
+| 订单发货 | 304 | `AdminDialog`「订单发货」 |
+| 库存预警 / 经营统计 | 340–342 / 350 | `AdminDialog`「库存预警」「经营统计」 |
 
 行为说明：
 
 - 数量改动立即写服务端（`0` 表示移除），结算走后端事务（扣库存 + 建单 + 清空购物车）；
 - 订单页只对「已发货」的订单开放「确认收货」，成功后状态变 `COMPLETED`，并写入状态历史（详情页可见）；
-- 主界面状态栏的件数来自服务端购物车，登录后自动刷新。
+- 主界面状态栏的件数来自服务端购物车，登录后自动刷新；
+- 管理后台（`Ctrl+M`）只对 `admin` 账号可见，六个页签：商品管理、订单发货、库存预警、经营统计、售后审核、工单处理；
+- 评价只能对「已完成」订单提交，商品详情页可以只看评价。
 
-联调证据：`docs/screenshots/cart-v2.png`（服务端购物车 4 件 ￥4600.00）、`docs/screenshots/orders-v2.png`（4 个订单，其中 1 个已完成）。
+联调证据：`docs/screenshots/cart-v2.png`（服务端购物车）、`orders-v2.png`（我的订单）、`review.png`（商品评价）、`ticket.png`（工单对话）、`admin.png` / `admin-orders.png` / `admin-stock.png` / `admin-stats.png`（管理后台各页签）。
 
 仍然待做：
 
-| 优先级 | 功能 | 协议操作码 |
-|---|---|---|
-| 中 | 售后退款申请与记录 | 220 / 221 |
-| 中 | 商品评价展示与提交 | 106 / 240 / 241 |
-| 低 | 客服工单 | 230–233 |
-| 低 | 库存预警、订单统计（管理端） | 340–342 / 350 |
-| 低 | 管理端商品 CRUD | 300–302 |
+| 优先级 | 功能 | 协议操作码 | 说明 |
+|---|---|---|---|
+| 低 | 管理员回复评价 | 330 | 控制器已实现（`ReviewController.reply`），暂无界面入口 |
+| 低 | 评价列表分页 / 按星级筛选 | 106 | 目前只展示第一页全部 |
+| 低 | 断线自动重试登录 | — | 当前只提示，需用户重新登录 |
 
 另外：
 
 - [ ] `pom.xml` 目前仍 `exclude` `ui/bean/util`，客户端要单独 `javac`；后续可把新包纳入 Maven 编译；
-- [ ] 断线后自动重试登录（当前只提示）；
 - [ ] `docs/client-v2-protocol.md` 里「数据源换 SQLite」的表述已过时，按文件存储更新。
 
 ---

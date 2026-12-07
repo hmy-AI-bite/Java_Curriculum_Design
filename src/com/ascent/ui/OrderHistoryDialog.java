@@ -23,7 +23,9 @@ import javax.swing.ListSelectionModel;
 import javax.swing.table.AbstractTableModel;
 
 import com.ascent.client.OrderController;
+import com.ascent.client.ReviewController;
 import com.ascent.client.Session;
+import com.ascent.client.SupportController;
 import com.ascent.common.dto.OrderDetailDTO;
 import com.ascent.shared.dto.OrderDto;
 
@@ -46,6 +48,12 @@ public class OrderHistoryDialog extends JDialog {
 
 	/** 订单控制器。 */
 	private final OrderController orderController;
+
+	/** 评价控制器（可空）。 */
+	private final ReviewController reviews;
+
+	/** 售后控制器（可空）。 */
+	private final SupportController support;
 
 	/** 表格。 */
 	private JTable table;
@@ -74,11 +82,16 @@ public class OrderHistoryDialog extends JDialog {
 	 * @param parent          父窗口
 	 * @param session         会话
 	 * @param orderController 订单控制器
+	 * @param reviews         评价控制器（可空）
+	 * @param support         售后控制器（可空）
 	 */
-	public OrderHistoryDialog(Frame parent, Session session, OrderController orderController) {
+	public OrderHistoryDialog(Frame parent, Session session, OrderController orderController,
+			ReviewController reviews, SupportController support) {
 		super(parent, "我的订单", true);
 		this.session = session;
 		this.orderController = orderController;
+		this.reviews = reviews;
+		this.support = support;
 
 		buildGui();
 		setSize(760, 460);
@@ -218,7 +231,8 @@ public class OrderHistoryDialog extends JDialog {
 		}, new AsyncRunner.Success<OrderDetailDTO>() {
 			public void run(OrderDetailDTO detail) {
 				setBusy(false, null);
-				OrderDetailDialog dialog = new OrderDetailDialog(OrderHistoryDialog.this, detail);
+				OrderDetailDialog dialog = new OrderDetailDialog(OrderHistoryDialog.this, session, detail,
+						reviews, support);
 				dialog.setVisible(true);
 			}
 		}, new AsyncRunner.Failure() {

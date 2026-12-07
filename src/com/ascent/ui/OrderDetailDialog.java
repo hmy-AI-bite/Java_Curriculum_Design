@@ -21,6 +21,9 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.table.AbstractTableModel;
 
+import com.ascent.client.ReviewController;
+import com.ascent.client.Session;
+import com.ascent.client.SupportController;
 import com.ascent.common.dto.FulfillmentDTO;
 import com.ascent.common.dto.OrderDTO;
 import com.ascent.common.dto.OrderDetailDTO;
@@ -39,19 +42,41 @@ public class OrderDetailDialog extends JDialog {
 	/** 订单详情。 */
 	private final OrderDetailDTO detail;
 
+	/** 会话，用于评价与售后。 */
+	private final Session session;
+
+	/** 评价控制器，可为 null（不显示评价入口）。 */
+	private final ReviewController reviews;
+
+	/** 售后控制器，可为 null（不显示售后入口）。 */
+	private final SupportController support;
+
+	/** 明细表格与其模型，供评价按钮读取选中商品。 */
+	private JTable itemTable;
+
+	/** 明细模型。 */
+	private ItemTableModel itemModel;
+
 	/**
 	 * 构造。
 	 *
-	 * @param parent 父窗口
-	 * @param detail 订单详情
+	 * @param parent  父窗口
+	 * @param session 会话
+	 * @param detail  订单详情
+	 * @param reviews 评价控制器（可空）
+	 * @param support 售后控制器（可空）
 	 */
-	public OrderDetailDialog(java.awt.Window parent, OrderDetailDTO detail) {
+	public OrderDetailDialog(java.awt.Window parent, Session session, OrderDetailDTO detail,
+			ReviewController reviews, SupportController support) {
 		super(parent, "订单详情", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
 		this.detail = detail;
+		this.session = session;
+		this.reviews = reviews;
+		this.support = support;
 
 		buildGui();
-		setSize(620, 560);
-		setMinimumSize(new Dimension(560, 460));
+		setSize(640, 620);
+		setMinimumSize(new Dimension(560, 500));
 		setLocationRelativeTo(parent);
 	}
 
@@ -132,11 +157,12 @@ public class OrderDetailDialog extends JDialog {
 		if (order != null && order.getItems() != null) {
 			model.setItems(order.getItems());
 		}
-		JTable table = new JTable(model);
-		table.setRowHeight(24);
-		table.setFillsViewportHeight(true);
-		table.getTableHeader().setReorderingAllowed(false);
-		JScrollPane scroll = new JScrollPane(table);
+		itemModel = model;
+		itemTable = new JTable(model);
+		itemTable.setRowHeight(24);
+		itemTable.setFillsViewportHeight(true);
+		itemTable.getTableHeader().setReorderingAllowed(false);
+		JScrollPane scroll = new JScrollPane(itemTable);
 		scroll.setPreferredSize(new Dimension(560, 130));
 		panel.add(scroll, BorderLayout.CENTER);
 		return panel;
@@ -212,6 +238,43 @@ public class OrderDetailDialog extends JDialog {
 	 */
 	private JPanel buildFooter() {
 		JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+		JButton refundButton = new JButton("申请售后");
+		UiTheme.polish(refundButton);
+		refundButton.setEnabled(support != null && session != null);
+		refundButton.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent event) {
+				OrderDTO order = detail.getOrder();
+				if (order == null || support == null || session == null) {
+					return;
+				}
+				new RefundDialog(javax.swing.SwingUtilities.getWindowAncestor(OrderDetailDialog.this),
+						session, support, order.getId()).setVisible(true);
+			}
+		});
+		footer.add(refundButton);
+
+		JButton reviewButton = new JButton("评价商品");
+		UiTheme.polish(reviewButton);
+		reviewButton.setEnabled(reviews != null && session != null && isCompleted());
+		reviewButton.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent event) {
+				int row = itemTable == null ? -1 : itemTable.getSelectedRow();
+				if (row < 0) {
+					javax.swing.JOptionPane.showMessageDialog(OrderDetailDialog.this, "先选中一行商品",
+							"提示", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+					return;
+				}
+				OrderItemDTO item = itemModel.item(row);
+				if (item == null) {
+					return;
+				}
+				ReviewDialog.showForOrder(javax.swing.SwingUtilities
+						.getWindowAncestor(OrderDetailDialog.this), session, reviews,
+						detail.getOrder().getId(), item.getProductId(), item.getProductName());
+			}
+		});
+		footer.add(reviewButton);
+
 		JButton closeButton = new JButton("关闭");
 		UiTheme.polish(closeButton);
 		footer.add(closeButton);
@@ -221,6 +284,16 @@ public class OrderDetailDialog extends JDialog {
 			}
 		});
 		return footer;
+	}
+
+	/**
+	 * 订单是否已完成（只有已完成的订单能评价）。
+	 *
+	 * @return true 表示已完成
+	 */
+	private boolean isCompleted() {
+		OrderDTO order = detail.getOrder();
+		return order != null && "COMPLETED".equals(order.getStatus());
 	}
 
 	/**
@@ -284,6 +357,16 @@ public class OrderDetailDialog extends JDialog {
 		void setItems(List<OrderItemDTO> newItems) {
 			items = newItems == null ? new java.util.ArrayList<OrderItemDTO>() : newItems;
 			fireTableDataChanged();
+		}
+
+		/**
+		 * 取某行明细。
+		 *
+		 * @param index 行号
+		 * @return 明细
+		 */
+		OrderItemDTO item(int index) {
+			return index < 0 || index >= items.size() ? null : items.get(index);
 		}
 
 		public int getRowCount() {

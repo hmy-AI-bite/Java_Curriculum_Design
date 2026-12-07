@@ -26,6 +26,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 
 import com.ascent.client.CartController;
+import com.ascent.client.ReviewController;
 import com.ascent.client.Session;
 import com.ascent.common.dto.CartLineDTO;
 import com.ascent.shared.dto.ProductDto;
@@ -53,6 +54,9 @@ public class ProductDetailsDialog extends JDialog {
 	/** 购物车控制器。 */
 	private final CartController cartController;
 
+	/** 评价控制器（可空）。 */
+	private final ReviewController reviews;
+
 	/** 是否已加入购物车。 */
 	private boolean addedToCart;
 
@@ -63,13 +67,15 @@ public class ProductDetailsDialog extends JDialog {
 	 * @param product        商品
 	 * @param session        会话
 	 * @param cartController 购物车控制器
+	 * @param reviews        评价控制器（可空）
 	 */
 	public ProductDetailsDialog(Frame parent, ProductDto product, Session session,
-			CartController cartController) {
+			CartController cartController, ReviewController reviews) {
 		super(parent, "药品详细信息 - " + product.getName(), true);
 		this.product = product;
 		this.session = session;
 		this.cartController = cartController;
+		this.reviews = reviews;
 
 		buildGui();
 		setMinimumSize(new Dimension(520, 340));
@@ -214,14 +220,22 @@ public class ProductDetailsDialog extends JDialog {
 	private JPanel buildButtonPanel() {
 		JPanel buttons = new JPanel();
 		JButton closeButton = new JButton("关闭");
+		JButton reviewButton = new JButton("查看评价");
 		JButton addButton = new JButton("加入购物车");
 		UiTheme.polish(closeButton);
+		UiTheme.polish(reviewButton);
 		UiTheme.polish(addButton);
 		addButton.setPreferredSize(new Dimension(110, 30));
+		reviewButton.setEnabled(reviews != null);
 
 		closeButton.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent event) {
 				setVisible(false);
+			}
+		});
+		reviewButton.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent event) {
+				ReviewDialog.showForProduct(ProductDetailsDialog.this, reviews, product);
 			}
 		});
 		addButton.addActionListener(new ActionListener() {
@@ -231,6 +245,7 @@ public class ProductDetailsDialog extends JDialog {
 		});
 
 		buttons.add(closeButton);
+		buttons.add(reviewButton);
 		buttons.add(addButton);
 		return buttons;
 	}

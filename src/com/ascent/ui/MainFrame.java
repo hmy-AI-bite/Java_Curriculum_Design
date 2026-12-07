@@ -28,6 +28,10 @@ import com.ascent.client.OrderController;
 import com.ascent.client.ProductController;
 import com.ascent.client.Session;
 import com.ascent.client.SocketCartController;
+import com.ascent.client.ReviewController;
+import com.ascent.client.SocketReviewController;
+import com.ascent.client.SocketSupportController;
+import com.ascent.client.SupportController;
 import com.ascent.client.SocketOrderController;
 import com.ascent.client.SocketProductController;
 import com.ascent.common.dto.CartLineDTO;
@@ -64,6 +68,12 @@ public class MainFrame extends JFrame {
 	/** 购物车控制器（服务端购物车）。 */
 	protected final CartController cartController;
 
+	/** 评价控制器。 */
+	protected final ReviewController reviewController;
+
+	/** 售后/工单/管理端控制器。 */
+	protected final SupportController supportController;
+
 	/** 购物车总件数，由服务端同步而来，只用于状态栏展示。 */
 	protected int cartCount;
 
@@ -83,6 +93,8 @@ public class MainFrame extends JFrame {
 		this.productController = new SocketProductController();
 		this.orderController = new SocketOrderController();
 		this.cartController = new SocketCartController();
+		this.reviewController = new SocketReviewController();
+		this.supportController = new SocketSupportController();
 
 		setTitle("欢迎使用 AscentSys 药品销售管理系统");
 		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -110,7 +122,8 @@ public class MainFrame extends JFrame {
 		JPanel root = new JPanel(new BorderLayout());
 
 		tabbedPane = new JTabbedPane();
-		productPanel = new ProductPanel(this, productController, orderController, cartController);
+		productPanel = new ProductPanel(this, productController, orderController, cartController,
+				reviewController, supportController);
 		tabbedPane.addTab("药品", productPanel);
 		tabbedPane.setBorder(BorderFactory.createEmptyBorder(2, 4, 4, 4));
 
@@ -196,8 +209,28 @@ public class MainFrame extends JFrame {
 	 * 打开“我的订单”。
 	 */
 	public void openOrderHistory() {
-		OrderHistoryDialog dialog = new OrderHistoryDialog(this, session, orderController);
+		OrderHistoryDialog dialog = new OrderHistoryDialog(this, session, orderController,
+				reviewController, supportController);
 		dialog.setVisible(true);
+	}
+
+	/**
+	 * 打开“我的工单”。
+	 */
+	public void openTickets() {
+		new TicketDialog(this, session, supportController).setVisible(true);
+	}
+
+	/**
+	 * 打开“管理后台”，仅管理员可用。
+	 */
+	public void openAdminConsole() {
+		if (session == null || !session.isAdmin()) {
+			javax.swing.JOptionPane.showMessageDialog(this, "只有管理员才能打开管理后台", "提示",
+					javax.swing.JOptionPane.INFORMATION_MESSAGE);
+			return;
+		}
+		new AdminDialog(this, session, supportController, productController).setVisible(true);
 	}
 
 	/**
@@ -235,6 +268,25 @@ public class MainFrame extends JFrame {
 			}
 		});
 		fileMenu.add(ordersMenuItem);
+
+		JMenuItem ticketsMenuItem = new JMenuItem("我的工单");
+		ticketsMenuItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent event) {
+				openTickets();
+			}
+		});
+		fileMenu.add(ticketsMenuItem);
+
+		if (session != null && session.isAdmin()) {
+			JMenuItem adminMenuItem = new JMenuItem("管理后台");
+			adminMenuItem.setAccelerator(KeyStroke.getKeyStroke("ctrl M"));
+			adminMenuItem.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent event) {
+					openAdminConsole();
+				}
+			});
+			fileMenu.add(adminMenuItem);
+		}
 
 		fileMenu.addSeparator();
 
@@ -311,6 +363,8 @@ public class MainFrame extends JFrame {
 		productController.close();
 		orderController.close();
 		cartController.close();
+		reviewController.close();
+		supportController.close();
 	}
 
 	/**

@@ -37,7 +37,9 @@ import javax.swing.table.AbstractTableModel;
 import com.ascent.client.CartController;
 import com.ascent.client.OrderController;
 import com.ascent.client.ProductController;
+import com.ascent.client.ReviewController;
 import com.ascent.client.Session;
+import com.ascent.client.SupportController;
 import com.ascent.shared.dto.ProductDto;
 
 /**
@@ -70,6 +72,12 @@ public class ProductPanel extends JPanel {
 
 	/** 购物车控制器。 */
 	private final CartController cartController;
+
+	/** 评价控制器。 */
+	private final ReviewController reviews;
+
+	/** 售后控制器。 */
+	private final SupportController support;
 
 	/** 会话。 */
 	private final Session session;
@@ -119,11 +127,14 @@ public class ProductPanel extends JPanel {
 	 * @param cartController  购物车控制器
 	 */
 	public ProductPanel(MainFrame parentFrame, ProductController controller,
-			OrderController orderController, CartController cartController) {
+			OrderController orderController, CartController cartController,
+			ReviewController reviews, SupportController support) {
 		this.parentFrame = parentFrame;
 		this.controller = controller;
 		this.orderController = orderController;
 		this.cartController = cartController;
+		this.reviews = reviews;
+		this.support = support;
 		this.session = parentFrame.session;
 		buildGui();
 		statusLabel.setText("正在连接数据服务器...");
@@ -433,7 +444,7 @@ public class ProductPanel extends JPanel {
 			return;
 		}
 		ProductDetailsDialog dialog = new ProductDetailsDialog(parentFrame, product, session,
-				cartController);
+				cartController, reviews);
 		dialog.setVisible(true);
 		if (dialog.isAddedToCart()) {
 			parentFrame.refreshCartCount();
