@@ -1,49 +1,55 @@
 # 前端 v2 交付说明
 
 > 分支：`deliverable/frontend-v2`
-> 基线：`main` @ `7b2b35b`（队友 W1 后端已完成的那次提交）
+> 当前基线：`main` @ `6521c95`（后端协议 2.3 + Java 文件存储），合并提交 `e61c2f5`
+> 历史基线：`7b2b35b`（队友 W1 后端）
 > 作者：前端（成员 A）
-> 用途：**评审**客户端 v2 实现。不是可直接合并的成品，合并方案见第五节。
+> 用途：评审并交付客户端 v2；**已与 main 合并，可直接连正式后端运行**。
 
 ---
 
-## 一、这个分支做了什么
+## 一、当前状态（2026-12-07 合并后）
 
-在 `main` 最新提交之上，**只动客户端层**：
-
-| 动作 | 内容 |
+| 项 | 状态 |
 |---|---|
-| 新增 | `com.ascent.shared`（协议常量、`Result`、错误码、DTO） |
-| 新增 | `com.ascent.client`（`Session`、`SocketConnection`、三个控制器） |
-| 新增 | `com.ascent.ui` 下的 `AsyncRunner`、`UiTheme`、`Errors` |
-| 新增 | `com.ascent.server.mock.MockServer`（联调用模拟服务端） |
-| 重写 | `com.ascent.ui` 下 8 个窗口类 |
-| 新增 | `docs/client-v2-protocol.md`、`start-*.bat` |
-| **未改动** | `com.ascent.common`、`dao`、`db`、`service`、`server`、`pom.xml`、`db/schema.sql`、`test/` |
+| 与 `main` 合并 | 已完成，`main` 的 6 个后端提交全部并入 |
+| 冲突 | 5 个，全在 `com.ascent.shared`，已取 `main` 版本（向后兼容超集） |
+| 客户端代码 | **一行未改**即可编译、连正式后端 |
+| 编译 | 102 个源文件，0 错误（`--release 11`） |
+| 联调 | 已连 `ServerMain` 跑通登录、分类、商品、下单、订单查询 |
 
-**main 的结构没有被破坏**：没有删除、没有移动任何队友的文件，新包都是并列新增。
+后端这期间的变化（详见 main 的 README 与 `docs/backend-file-store.md`）：
+
+- **不再使用 SQL/JDBC**，改为 `data/ascent-store.bin` 整份快照 + 锁 + 原子替换 + `.bak`；
+- 协议从 2.0 升到 **2.3**，原有 100–105 / 200 / 201 / 300–302 全部保留，只做增量；
+- 新增购物车、售后退款、客服工单、发货收货、评价、库存预警、统计；
+- 112 项 JUnit 全绿，打包 jar 已完成冒烟。
 
 ---
 
-## 二、三分钟跑起来
+## 二、三分钟跑起来（正式后端）
+
+需要 Maven（本机可用 IDEA 自带的）：
 
 ```powershell
 cd <仓库根目录>
+mvn clean package
+java -jar target/ascent-server-1.0.0-SNAPSHOT-all.jar
+```
 
-# 方式一：双击
-start-all.bat
+另开一个终端启动客户端：
 
-# 方式二：两个终端
-java -Dfile.encoding=UTF-8 -cp bin com.ascent.server.mock.MockServer
+```powershell
 java -Dfile.encoding=UTF-8 -cp bin com.ascent.ui.Ascentsys
 ```
 
-首次需要编译：
+没有 Maven 时也可以直接编译：
 
 ```powershell
 javac -encoding UTF-8 --release 11 -d bin (Get-ChildItem -Recurse src -Filter *.java | ForEach-Object FullName)
 New-Item -ItemType Directory -Force bin\images | Out-Null
 Copy-Item src\images\* bin\images -Force
+Copy-Item src\resources\app.properties bin\app.properties -Force
 ```
 
 账号：`user1 / 1`，管理员 `admin / admin123`。
@@ -52,40 +58,52 @@ Copy-Item src\images\* bin\images -Force
 
 ![主界面](screenshots/main.png)
 
-> ⚠️ 现在客户端连的是 **MockServer**，不是 `main` 里的正式后端。原因见第五节。
+> 截图是连**正式后端**拍的：产品 1 库存 278，是本次联调下单扣了 2 件之后的值。
+
+`start-all.bat` 仍保留，但其中启动的是 MockServer，只用于离线演示；
+正式联调请用上面的 `ServerMain`，两者不要同时占用 5150 端口。
 
 ---
 
-## 三、改动的文件清单
+## 三、联调结果（2026-12-07 实测）
 
-### 新增（22 个）
+| 项目 | 结果 |
+|---|---|
+| 全量编译（102 个文件） | 0 错误 |
+| 正式服务端登录 `user1/1` | 通过，返回 token |
+| 分类查询 | 4 个分类 |
+| 商品查询 | 11 个商品，金额与库存正确 |
+| 下单（2 × 产品1，单价 1100.00） | 订单号 `20261207220243-1`，总额 `2200.00`，状态 `CREATED` |
+| 我的订单 | 返回 1 单 |
+| 客户端界面 | 表格、右侧预览、结构图、状态栏均正常 |
 
-```
-src/com/ascent/shared/           Protocol, Result, ErrorCode, ApiException
-src/com/ascent/shared/dto/       UserDto, LoginResult, ProductDto,
-                                 CartItemDto, OrderDto, OrderLineDto
-src/com/ascent/client/           Session, SocketConnection,
-                                 AuthController, ProductController,
-                                 OrderController, AdminProductController,
-                                 SocketAuthController, SocketProductController,
-                                 SocketOrderController
-src/com/ascent/ui/               AsyncRunner, UiTheme, Errors
-src/com/ascent/server/mock/      MockServer
-```
-
-### 重写（8 个）
-
-`Ascentsys`、`LoginFrame`、`RegistFrame`、`MainFrame`、`ProductPanel`、
-`ProductDetailsDialog`、`ShoppingCartDialog`、`ShoppingMessageDialog`
-
-### 未改动
-
-`bean/`、`common/`、`dao/`、`db/`、`service/`、`server/`（除新增 mock 子包）、
-`util/`、`test/`、`pom.xml`、`db/schema.sql`、`README.md`
+服务端与客户端两端都调用了 `ObjectOutputStream.reset()`，
+所以「同一个 DTO 二次下发只写引用」的坑不会再导致刷新后库存不变。
 
 ---
 
-## 四、客户端结构
+## 四、这次合并具体做了什么
+
+1. `git merge origin/main`，5 个 add/add 冲突：
+
+   ```
+   src/com/ascent/shared/Protocol.java
+   src/com/ascent/shared/ErrorCode.java
+   src/com/ascent/shared/dto/ProductDto.java
+   src/com/ascent/shared/dto/CartItemDto.java
+   src/com/ascent/shared/dto/OrderDto.java
+   ```
+
+   全部取 `main` 版本：`Protocol` 是他们扩展的 2.3 操作码全集，
+   `OrderDto` 多了 `status`，`ErrorCode` 多了 `NOT_FOUND`，其余是注释差异。
+
+2. `Result`、`ApiException`、`LoginResult`、`OrderLineDto`、`UserDto` 自动合并，无冲突。
+
+3. 后端代码（`common/dao/service/server/store`、`pom.xml`、`test/`）保持 main 原样，未做任何改动。
+
+---
+
+## 五、客户端结构（保持不变）
 
 ```
 Swing 窗口（ui）
@@ -94,7 +112,7 @@ Swing 窗口（ui）
    ↓ 实现
 SocketAuthController 等 → SocketConnection（一个连接，同步请求-响应）
    ↓
-服务端（当前是 MockServer，正式后端待对接）
+服务端（ServerMain，协议 2.3）
 ```
 
 几条硬约定：
@@ -106,88 +124,43 @@ SocketAuthController 等 → SocketConnection（一个连接，同步请求-响�
 
 ---
 
-## 五、和 main 后端的关系（合并前必读）
+## 六、还没做（下一步）
 
-现在仓库里有**两套协议定义**，这是本次交付最需要评审讨论的点：
+后端新增接口目前**没有前端入口**，这部分要按优先级补：
 
-| 本分支（客户端 v2） | main（服务端 W1） |
-|---|---|
-| `com.ascent.shared.Result<T>` | `com.ascent.common.protocol.Response` |
-| `com.ascent.shared.Protocol`（opCode） | `com.ascent.common.OpCode` |
-| `com.ascent.shared.ErrorCode` | `com.ascent.common.ErrorCode` |
-| `com.ascent.shared.dto.ProductDto` | `com.ascent.common.dto.ProductDTO` |
-| `MockServer` | `com.ascent.server.ServerMain` |
+| 优先级 | 功能 | 协议操作码 |
+|---|---|---|
+| 高 | 服务端购物车（现在购物车只在内存里） | 210 / 211 / 212 / 213 |
+| 高 | 订单状态展示（CREATED / SHIPPED / COMPLETED） | 202 / 203 |
+| 中 | 售后退款申请与记录 | 220 / 221 |
+| 中 | 商品评价展示与提交 | 106 / 240 / 241 |
+| 低 | 客服工单 | 230–233 |
+| 低 | 库存预警、订单统计（管理端） | 340–342 / 350 |
+| 低 | 订单历史页面、管理端商品 CRUD | — |
 
-**为什么没有直接对接**：两套是并行设计的，强行合并会同时改客户端和服务端，风险大；
-所以这个分支先保证客户端自身完整、可运行、可评审。
+另外：
 
-**建议的合并路径**（三步，工作量约 2h）：
-
-1. **契约二选一**。建议保留 main 的 `common`（服务端、DAO、测试都依赖它），
-   把 `shared` 里的 `Result`、`LoginResult` 等**删掉或降级为别名**；
-2. **适配层**。`SocketConnection` 改成读写 `common.protocol.Request/Response`，
-   控制器内部把 `Response` 转成客户端用的对象。控制器接口签名不变，UI 不用动；
-3. **删 MockServer**，改用 `ServerMain`，跑一次端到端。
-
-这样客户端的分层和 UI 全部保留，只换掉最底下一层。
+- [ ] `pom.xml` 目前仍 `exclude` `ui/bean/util`，客户端要单独 `javac`；后续可把新包纳入 Maven 编译；
+- [ ] 断线后自动重试登录（当前只提示）；
+- [ ] `docs/client-v2-protocol.md` 里「数据源换 SQLite」的表述已过时，按文件存储更新。
 
 ---
 
-## 六、评审重点（建议按顺序看）
-
-| 文件 | 看什么 |
-|---|---|
-| `client/SocketConnection.java` | 连接复用、超时、断线重连、业务失败不误断连接 |
-| `client/Session.java` | 购物车与当前用户绑定，避免 main 旧实现里 `static` 共享的问题 |
-| `ui/ProductPanel.java` | 异步加载、服务端搜索、表格与预览联动、按钮状态 |
-| `ui/ShoppingCartDialog.java` | 提交成功清空 / 失败保留、数量编辑、总价实时计算 |
-| `docs/client-v2-protocol.md` | 协议 v2 的完整定义，含「序列化陷阱」一节 |
-
-### 一个必须知道的坑
-
-`ObjectOutputStream` 会缓存对象句柄：同一个 DTO 第二次发送时只写引用，对端拿到的是**第一次的旧对象**。
-症状：扣了库存，界面刷新后数字不变。修法是每次写完调用 `out.reset()`。
-本分支的 `SocketConnection` 和 `MockServer` 都已处理，**正式服务端也必须处理**。
-
----
-
-## 七、已验证
-
-| 项目 | 结果 |
-|---|---|
-| 全量编译（63 个文件，与 main 代码共存） | 0 错误 |
-| 启动 MockServer 读真实数据 | 11 个商品、4 个分类 |
-| 登录 + 商品查询 | 通过 |
-| 21 项端到端冒烟（登录/搜索/下单/扣库存/权限） | 全通过（详见 wip 分支） |
-| 数据文件编码 | `product.db` 现为 UTF-16LE，MockServer 已自适应 GBK/UTF-8/UTF-16 |
-
----
-
-## 八、未完成
-
-- [ ] 对接 main 的正式后端（见第五节）
-- [ ] 订单历史页面（P1）
-- [ ] 管理端商品 CRUD（P1）
-- [ ] 断线后自动重试登录（当前只提示）
-- [ ] 与 `pom.xml` 的集成（本分支未改 pom，加 Maven 后需要把新包纳入编译）
-
----
-
-## 九、相关分支
+## 七、相关分支
 
 | 分支 | 说明 |
 |---|---|
-| `main` | 队友的 W1 后端，稳定基线 |
-| `deliverable/frontend-v2` | **本分支**，客户端 v2 评审用 |
-| `wip/client-v2-full` | 基于最初提交的完整可运行版，含旧服务端改造、数据迁移脚本、更多文档；作为开发过程留档，不用于合并 |
+| `main` | 队友后端，协议 2.3，稳定基线 |
+| `deliverable/frontend-v2` | **本分支**，客户端 v2 + 已合并 main |
+| `wip/client-v2-full` | 基于最初提交的完整可运行版，含旧服务端改造与更多文档；仅作开发留档，不用于合并 |
 
 ---
 
-## 十、想撤销这个分支
+## 八、想撤销这个分支
 
 ```powershell
 git branch -D deliverable/frontend-v2          # 删本地
-git push origin --delete deliverable/frontend-v2   # 删远端（如果已推送）
+git push origin --delete deliverable/frontend-v2   # 删远端
 ```
 
 `main` 不受任何影响。
