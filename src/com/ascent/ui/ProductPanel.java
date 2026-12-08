@@ -94,6 +94,15 @@ public class ProductPanel extends JPanel {
 	/** 搜索框。 */
 	private JTextField searchField;
 
+	/** 搜索范围下拉（名称 / CAS / 分子式）。 */
+	private JComboBox<String> searchScopeComboBox;
+
+	/** 排序下拉。 */
+	private JComboBox<String> sortComboBox;
+
+	/** 缓存：服务器返回的全部商品，过滤和排序都在这份数据上做。 */
+	private List<ProductDto> cachedProducts = new ArrayList<ProductDto>();
+
 	/** 状态文字。 */
 	private JLabel statusLabel;
 
@@ -170,12 +179,23 @@ public class ProductPanel extends JPanel {
 			}
 		});
 
-		searchField = new JTextField(16);
+		searchField = new JTextField(14);
 		UiTheme.polish(searchField);
-		searchField.setToolTipText("输入药品名称或 CAS 号，回车搜索");
+		searchField.setToolTipText("输入关键字，回车搜索；范围可选全部字段 / 名称 / CAS 号 / 分子式");
 		searchField.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent event) {
 				doSearch();
+			}
+		});
+
+		searchScopeComboBox = new JComboBox<String>(
+				new String[] { "全部字段", "名称", "CAS 号", "分子式" });
+		searchScopeComboBox.setPreferredSize(new Dimension(96, 28));
+		searchScopeComboBox.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent event) {
+				if (!busy) {
+					applyFilters();
+				}
 			}
 		});
 
@@ -184,6 +204,17 @@ public class ProductPanel extends JPanel {
 		searchButton.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent event) {
 				doSearch();
+			}
+		});
+
+		sortComboBox = new JComboBox<String>(new String[] { "默认顺序", "价格从低到高", "价格从高到低",
+				"库存从低到高", "库存从高到低", "规格从低到高", "规格从高到低" });
+		sortComboBox.setPreferredSize(new Dimension(132, 28));
+		sortComboBox.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent event) {
+				if (!busy) {
+					applyFilters();
+				}
 			}
 		});
 
@@ -200,7 +231,11 @@ public class ProductPanel extends JPanel {
 		top.add(Box.createHorizontalStrut(10));
 		top.add(new JLabel("搜索"));
 		top.add(searchField);
+		top.add(searchScopeComboBox);
 		top.add(searchButton);
+		top.add(Box.createHorizontalStrut(10));
+		top.add(new JLabel("排序"));
+		top.add(sortComboBox);
 		top.add(Box.createHorizontalStrut(10));
 		top.add(refreshButton);
 		return top;
@@ -331,93 +366,252 @@ public class ProductPanel extends JPanel {
 		for (ActionListener listener : listeners) {
 			categoryComboBox.addActionListener(listener);
 		}
-		reloadProducts();
+		loadAllProducts();
 	}
 
 	/**
-	 * 按当前分类重新加载。
+	 * 分类变化：在本地缓存上重新过滤，不再请求服务器。
 	 */
 	private void reloadProducts() {
-		Object selected = categoryComboBox.getSelectedItem();
-		String category = selected == null ? ProductController.ALL_CATEGORIES : selected.toString();
-		loadProducts(category);
+		applyFilters();
 	}
 
 	/**
 	 * 加载商品。
 	 *
-	 * @param category 分类
+	 * <p>
+	 * 统一拉全部商品放进缓存，分类过滤、关键字搜索、排序都在本地做，
+	 * 这样切换分类或排序时不用等网络。以后后端提供字段化搜索接口时，
+	 * 只需把 {@link #loadAllProducts()} 换成带条件的服务端查询。
+	 * </p>
+	 *
+	 * @param category 兼容旧调用，忽略
 	 */
 	public void loadProducts(final String category) {
+		loadAllProducts();
+	}
+
+	/**
+	 * 从服务器拉取全部商品到缓存。
+	 */
+	private void loadAllProducts() {
 		if (busy) {
 			return;
 		}
 		setBusyState(true, "正在加载商品...");
-		AsyncRunner.run(new AsyncRunner.Task<List<ProductDto>>() {
-			public List<ProductDto> run() throws Exception {
-				return controller.loadProducts(category);
+		AsyncRunner.run(new AsyncRunner.Task<java.util.List<ProductDto>>() {
+			public java.util.List<ProductDto> run() throws Exception {
+				return controller.loadProducts(ProductController.ALL_CATEGORIES);
 			}
-		}, new AsyncRunner.Success<List<ProductDto>>() {
-			public void run(List<ProductDto> list) {
+		}, new AsyncRunner.Success<java.util.List<ProductDto>>() {
+			public void run(java.util.List<ProductDto> list) {
+				cachedProducts = list == null ? new ArrayList<ProductDto>() : list;
 				setBusyState(false);
-				showProducts(list, "共 " + (list == null ? 0 : list.size()) + " 个商品");
+				applyFilters();
 			}
 		}, new AsyncRunner.Failure() {
 			public void run(Exception error) {
+				cachedProducts = new ArrayList<ProductDto>();
 				setBusyState(false);
-				showProducts(new ArrayList<ProductDto>(), "加载失败：" + Errors.friendly(error));
+				applyFilters();
+				statusLabel.setText("加载失败：" + Errors.friendly(error));
 			}
 		}, null);
 	}
 
 	/**
-	 * 执行搜索。
+	 * 搜索：在本地缓存上按所选字段过滤。
 	 */
 	private void doSearch() {
-		if (busy) {
-			return;
-		}
-		final String keyword = searchField.getText().trim();
-		if (keyword.isEmpty()) {
-			reloadProducts();
-			return;
-		}
-		setBusyState(true, "正在搜索“" + keyword + "”...");
-		AsyncRunner.run(new AsyncRunner.Task<List<ProductDto>>() {
-			public List<ProductDto> run() throws Exception {
-				return controller.searchProducts(keyword);
-			}
-		}, new AsyncRunner.Success<List<ProductDto>>() {
-			public void run(List<ProductDto> list) {
-				setBusyState(false);
-				showProducts(list, "搜索到 " + (list == null ? 0 : list.size()) + " 个商品");
-			}
-		}, new AsyncRunner.Failure() {
-			public void run(Exception error) {
-				setBusyState(false);
-				statusLabel.setText("搜索失败：" + Errors.friendly(error));
-			}
-		}, null);
+		applyFilters();
 	}
 
 	/**
-	 * 刷新表格。
-	 *
-	 * @param list   商品
-	 * @param status 状态文字
+	 * 按分类、关键字、排序计算当前要显示的行。
 	 */
-	private void showProducts(List<ProductDto> list, String status) {
-		products = list == null ? new ArrayList<ProductDto>() : list;
-		tableModel.setProducts(products);
-		statusLabel.setText(status);
-		if (!products.isEmpty()) {
-			productTable.setRowSelectionInterval(0, 0);
+	private void applyFilters() {
+		String keyword = searchField == null ? "" : searchField.getText().trim();
+		String scope = searchScopeComboBox == null ? "全部字段"
+				: String.valueOf(searchScopeComboBox.getSelectedItem());
+		Object categoryItem = categoryComboBox == null ? null : categoryComboBox.getSelectedItem();
+		String category = categoryItem == null ? ProductController.ALL_CATEGORIES : categoryItem.toString();
+
+		ProductDto before = selectedProduct();
+		Long selectedId = before == null ? null : Long.valueOf(before.getId());
+
+		List<ProductDto> visible = new ArrayList<ProductDto>();
+		for (ProductDto product : cachedProducts) {
+			if (!ProductController.ALL_CATEGORIES.equals(category)
+					&& !category.equals(product.getCategory())) {
+				continue;
+			}
+			if (!keyword.isEmpty() && !matches(product, scope, keyword)) {
+				continue;
+			}
+			visible.add(product);
+		}
+		sortProducts(visible);
+
+		products = visible;
+		tableModel.setProducts(visible);
+		statusLabel.setText(buildStatus(visible.size(), keyword, scope));
+		if (!visible.isEmpty()) {
+			int index = 0;
+			if (selectedId != null) {
+				for (int i = 0; i < visible.size(); i++) {
+					if (visible.get(i).getId() == selectedId.longValue()) {
+						index = i;
+						break;
+					}
+				}
+			}
+			productTable.setRowSelectionInterval(index, index);
 		} else {
 			previewPanel.clear();
 		}
 		updateButtonState();
 	}
 
+	/**
+	 * 判断商品是否命中关键字。
+	 *
+	 * @param product 商品
+	 * @param scope   搜索范围
+	 * @param keyword 关键字（已转小写）
+	 * @return 命中返回 true
+	 */
+	private static boolean matches(ProductDto product, String scope, String keyword) {
+		String text = keyword.toLowerCase();
+		if ("名称".equals(scope)) {
+			return contains(product.getName(), text);
+		}
+		if ("CAS 号".equals(scope)) {
+			return contains(product.getCas(), text);
+		}
+		if ("分子式".equals(scope)) {
+			return contains(product.getFormula(), text);
+		}
+		return contains(product.getName(), text) || contains(product.getCas(), text)
+				|| contains(product.getFormula(), text);
+	}
+
+	/**
+	 * 大小写无关的包含判断。
+	 *
+	 * @param value 原值
+	 * @param text  小写关键字
+	 * @return 包含返回 true
+	 */
+	private static boolean contains(String value, String text) {
+		return value != null && value.toLowerCase().contains(text);
+	}
+
+	/**
+	 * 按排序下拉对列表排序。
+	 *
+	 * @param list 列表
+	 */
+	private void sortProducts(List<ProductDto> list) {
+		int index = sortComboBox == null ? 0 : sortComboBox.getSelectedIndex();
+		java.util.Comparator<ProductDto> comparator;
+		switch (index) {
+		case 1:
+			comparator = byPrice();
+			break;
+		case 2:
+			comparator = byPrice().reversed();
+			break;
+		case 3:
+			comparator = byStock();
+			break;
+		case 4:
+			comparator = byStock().reversed();
+			break;
+		case 5:
+			comparator = bySpec();
+			break;
+		case 6:
+			comparator = bySpec().reversed();
+			break;
+		default:
+			return;
+		}
+		java.util.Collections.sort(list, comparator);
+	}
+
+	/**
+	 * 价格比较。
+	 *
+	 * @return 比较器
+	 */
+	private static java.util.Comparator<ProductDto> byPrice() {
+		return new java.util.Comparator<ProductDto>() {
+			public int compare(ProductDto left, ProductDto right) {
+				return left.getPrice().compareTo(right.getPrice());
+			}
+		};
+	}
+
+	/**
+	 * 库存比较。
+	 *
+	 * @return 比较器
+	 */
+	private static java.util.Comparator<ProductDto> byStock() {
+		return new java.util.Comparator<ProductDto>() {
+			public int compare(ProductDto left, ProductDto right) {
+				return Integer.compare(left.getStock(), right.getStock());
+			}
+		};
+	}
+
+	/**
+	 * 规格比较：按规格里的数字比较，解析不出数字的排在最后。
+	 *
+	 * @return 比较器
+	 */
+	private static java.util.Comparator<ProductDto> bySpec() {
+		return new java.util.Comparator<ProductDto>() {
+			public int compare(ProductDto left, ProductDto right) {
+				return Double.compare(specValue(left.getSpec()), specValue(right.getSpec()));
+			}
+		};
+	}
+
+	/**
+	 * 取规格里的数字（例如 280g → 280）。
+	 *
+	 * @param spec 规格
+	 * @return 数值；解析失败返回最大值
+	 */
+	private static double specValue(String spec) {
+		if (spec == null) {
+			return Double.MAX_VALUE;
+		}
+		java.util.regex.Matcher matcher = java.util.regex.Pattern
+				.compile("(\\d+(?:\\.\\d+)?)").matcher(spec);
+		return matcher.find() ? Double.parseDouble(matcher.group(1)) : Double.MAX_VALUE;
+	}
+
+	/**
+	 * 拼状态文字。
+	 *
+	 * @param count   条数
+	 * @param keyword 关键字
+	 * @param scope   搜索范围
+	 * @return 状态文字
+	 */
+	private String buildStatus(int count, String keyword, String scope) {
+		StringBuilder text = new StringBuilder("共 ").append(count).append(" 个商品");
+		if (!keyword.isEmpty()) {
+			text.append("，关键字“").append(keyword).append("”（").append(scope).append("）");
+		}
+		int sortIndex = sortComboBox == null ? 0 : sortComboBox.getSelectedIndex();
+		if (sortIndex > 0) {
+			text.append("，").append(sortComboBox.getSelectedItem());
+		}
+		return text.toString();
+	}
 	/**
 	 * 当前选中商品。
 	 *

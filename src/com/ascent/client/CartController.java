@@ -55,6 +55,25 @@ public interface CartController {
 	List<CartLineDTO> addOne(String token, long productId) throws IOException, ApiException;
 
 	/**
+	 * 给某商品增加指定数量（在购物车现有数量上累加），供详情页“买 N 件”使用。
+	 *
+	 * <p>
+	 * 协议 2.3 没有“增量”操作码，这里用“先查再 set 绝对值”两步实现；
+	 * 如果后端以后提供 {@code 214 ADD_CART_ITEM(productId, delta)}，
+	 * 只需替换 {@link SocketCartController#addQuantity} 的实现。
+	 * </p>
+	 *
+	 * @param token     会话令牌
+	 * @param productId 商品主键
+	 * @param quantity  要增加的数量，必须为正
+	 * @return 修改后的购物车
+	 * @throws IOException  网络故障
+	 * @throws ApiException 业务失败，如库存不足
+	 */
+	List<CartLineDTO> addQuantity(String token, long productId, int quantity)
+			throws IOException, ApiException;
+
+	/**
 	 * 清空购物车。
 	 *
 	 * @param token 会话令牌

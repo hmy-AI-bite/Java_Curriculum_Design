@@ -24,6 +24,8 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 
 import com.ascent.client.CartController;
 import com.ascent.client.ReviewController;
@@ -56,6 +58,9 @@ public class ProductDetailsDialog extends JDialog {
 
 	/** 评价控制器（可空）。 */
 	private final ReviewController reviews;
+
+	/** 购买数量。 */
+	private JSpinner quantitySpinner;
 
 	/** 是否已加入购物车。 */
 	private boolean addedToCart;
@@ -93,16 +98,20 @@ public class ProductDetailsDialog extends JDialog {
 	}
 
 	/**
-	 * 写入服务端购物车：数量加一，成功后关闭窗口。
+	 * 写入服务端购物车：按输入数量累加，成功后关闭窗口。
 	 *
 	 * @param button 触发按钮，请求期间禁用
 	 */
 	private void addToCart(final JButton button) {
 		button.setEnabled(false);
 		button.setText("正在加入...");
+		if (quantitySpinner != null) {
+			quantitySpinner.setEnabled(false);
+		}
+		final int quantity = quantity();
 		AsyncRunner.run(new AsyncRunner.Task<List<CartLineDTO>>() {
 			public List<CartLineDTO> run() throws Exception {
-				return cartController.addOne(session.token(), product.getId());
+				return cartController.addQuantity(session.token(), product.getId(), quantity);
 			}
 		}, new AsyncRunner.Success<List<CartLineDTO>>() {
 			public void run(List<CartLineDTO> lines) {
@@ -111,12 +120,25 @@ public class ProductDetailsDialog extends JDialog {
 			}
 		}, new AsyncRunner.Failure() {
 			public void run(Exception error) {
+				if (quantitySpinner != null) {
+					quantitySpinner.setEnabled(true);
+				}
 				button.setEnabled(true);
 				button.setText("加入购物车");
 				JOptionPane.showMessageDialog(ProductDetailsDialog.this,
 						Errors.friendly(error), "加入购物车失败", JOptionPane.WARNING_MESSAGE);
 			}
 		}, null);
+	}
+
+	/**
+	 * 当前输入的数量。
+	 *
+	 * @return 数量，至少 1
+	 */
+	private int quantity() {
+		Object value = quantitySpinner == null ? null : quantitySpinner.getValue();
+		return value instanceof Number ? Math.max(1, ((Number) value).intValue()) : 1;
 	}
 
 	/**
@@ -228,6 +250,10 @@ public class ProductDetailsDialog extends JDialog {
 		addButton.setPreferredSize(new Dimension(110, 30));
 		reviewButton.setEnabled(reviews != null);
 
+		int upper = Math.max(1, product.getStock());
+		quantitySpinner = new JSpinner(new SpinnerNumberModel(1, 1, upper, 1));
+		quantitySpinner.setPreferredSize(new Dimension(64, 28));
+
 		closeButton.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent event) {
 				setVisible(false);
@@ -246,6 +272,8 @@ public class ProductDetailsDialog extends JDialog {
 
 		buttons.add(closeButton);
 		buttons.add(reviewButton);
+		buttons.add(new JLabel("数量"));
+		buttons.add(quantitySpinner);
 		buttons.add(addButton);
 		return buttons;
 	}

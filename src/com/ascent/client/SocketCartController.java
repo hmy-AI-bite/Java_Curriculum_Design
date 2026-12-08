@@ -56,13 +56,29 @@ public class SocketCartController implements CartController {
 	}
 
 	public List<CartLineDTO> addOne(String token, long productId) throws IOException, ApiException {
+		return addQuantity(token, productId, 1);
+	}
+
+	/**
+	 * 增加指定数量。
+	 *
+	 * <p>
+	 * 协议 2.3 没有增量操作码，这里“先查再 set 绝对值”。后端将来补
+	 * {@code 214 ADD_CART_ITEM(productId, delta)} 时，只改这个方法即可。
+	 * </p>
+	 */
+	public List<CartLineDTO> addQuantity(String token, long productId, int quantity)
+			throws IOException, ApiException {
+		if (quantity <= 0) {
+			throw new ApiException(ErrorCode.VALIDATION_ERROR, "加入购物车的数量必须大于 0");
+		}
 		int current = 0;
 		for (CartLineDTO line : list(token)) {
 			if (line.getProductId() == productId) {
 				current = line.getQuantity();
 			}
 		}
-		return set(token, productId, current + 1);
+		return set(token, productId, current + quantity);
 	}
 
 	public boolean clear(String token) throws IOException, ApiException {

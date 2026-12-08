@@ -167,6 +167,16 @@ SocketAuthController 等 → SocketConnection（一个连接，同步请求-响�
 
 ---
 
+### 本轮新增（2026-12-08）：搜索范围、排序与按数量加购
+
+- 主界面新增「搜索范围」下拉（全部字段 / 名称 / CAS 号 / 分子式）与「排序」下拉（默认顺序、价格升降序、库存升降序、规格升降序）：商品一次拉全量后在前端过滤、排序，切换分类/关键字/排序都保持当前选中行（`ui/ProductPanel.java`）。
+- 详情页新增「数量」输入（1 ~ 当前库存），加入购物车按「现存 + N」写服务端；协议 2.3 没有增量加购码，所以是「先 `210` 查、再 `211` 覆盖」（`client/SocketCartController.addQuantity`）。
+- 两项都不依赖后端改动；如果要让语义更准确，给后端的两个可选提案写在 [`backend-handoff.md`](backend-handoff.md)：`107 SEARCH_PRODUCTS_V2`（搜索字段下推）与 `214 ADD_CART_ITEM`（原子加购），都只增不改、老客户端不受影响。
+- 截图：`screenshots/main-sort.png`（排序 + 搜索范围）、`screenshots/details-qty.png`（数量输入）。
+- 验证：`_check/FeatureProbe` 16/16 通过（默认 11 条、价格/库存/规格各升降序、分子式与 CAS 命中、清空恢复、加购 1+3=4）。
+
+---
+
 ## 七、相关分支
 
 | 分支 | 说明 |
