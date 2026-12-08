@@ -212,9 +212,8 @@ public class ProductPanel extends JPanel {
 		sortComboBox.setPreferredSize(new Dimension(132, 28));
 		sortComboBox.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent event) {
-				if (!busy) {
-					applyFilters();
-				}
+				// 排序只依赖本地缓存，加载中也要立即生效，否则用户会以为“没反应”
+				applyFilters();
 			}
 		});
 
@@ -259,7 +258,8 @@ public class ProductPanel extends JPanel {
 		productTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		productTable.setRowHeight(26);
 		productTable.setFillsViewportHeight(true);
-		productTable.setAutoCreateRowSorter(true);
+		// 排序统一由顶部「排序」下拉负责，禁用表头点击排序，避免两套排序互相覆盖
+		productTable.setAutoCreateRowSorter(false);
 		productTable.getTableHeader().setReorderingAllowed(false);
 		productTable.getSelectionModel().addListSelectionListener(new ProductSelectionListener());
 
