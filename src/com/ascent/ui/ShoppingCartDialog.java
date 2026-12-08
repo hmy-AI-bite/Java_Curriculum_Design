@@ -371,6 +371,7 @@ public class ShoppingCartDialog extends JDialog {
 	private void notifyParent() {
 		if (parentFrame instanceof MainFrame) {
 			((MainFrame) parentFrame).refreshCartCount();
+			((MainFrame) parentFrame).refreshPending();
 		}
 	}
 

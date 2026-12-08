@@ -62,6 +62,9 @@ public class ProductDetailsDialog extends JDialog {
 	/** 购买数量。 */
 	private JSpinner quantitySpinner;
 
+	/** 评分摘要标签。 */
+	private JLabel reviewSummaryLabel;
+
 	/** 是否已加入购物车。 */
 	private boolean addedToCart;
 
@@ -86,6 +89,7 @@ public class ProductDetailsDialog extends JDialog {
 		setMinimumSize(new Dimension(520, 340));
 		pack();
 		setLocationRelativeTo(parent);
+		loadReviewSummary();
 	}
 
 	/**
@@ -254,6 +258,10 @@ public class ProductDetailsDialog extends JDialog {
 		quantitySpinner = new JSpinner(new SpinnerNumberModel(1, 1, upper, 1));
 		quantitySpinner.setPreferredSize(new Dimension(64, 28));
 
+		reviewSummaryLabel = new JLabel(reviews == null ? "" : "加载评分…");
+		reviewSummaryLabel.setFont(reviewSummaryLabel.getFont().deriveFont(Font.PLAIN, 11f));
+		reviewSummaryLabel.setForeground(new Color(0x77, 0x77, 0x77));
+
 		closeButton.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent event) {
 				setVisible(false);
@@ -271,10 +279,36 @@ public class ProductDetailsDialog extends JDialog {
 		});
 
 		buttons.add(closeButton);
+		buttons.add(reviewSummaryLabel);
 		buttons.add(reviewButton);
 		buttons.add(new JLabel("数量"));
 		buttons.add(quantitySpinner);
 		buttons.add(addButton);
 		return buttons;
+	}
+
+	/**
+	 * 异步拉取评分摘要，显示在「查看评价」按钮左侧。
+	 */
+	private void loadReviewSummary() {
+		if (reviews == null) {
+			return;
+		}
+		final long productId = product.getId();
+		AsyncRunner.run(new AsyncRunner.Task<com.ascent.common.dto.ReviewPageDTO>() {
+			public com.ascent.common.dto.ReviewPageDTO run() throws Exception {
+				return reviews.list(new com.ascent.common.dto.ReviewQuery(productId, 0, 1, 1));
+			}
+		}, new AsyncRunner.Success<com.ascent.common.dto.ReviewPageDTO>() {
+			public void run(com.ascent.common.dto.ReviewPageDTO page) {
+				if (page == null || page.getReviewCount() <= 0) {
+					reviewSummaryLabel.setText("暂无评价");
+				} else {
+					reviewSummaryLabel.setText("共 " + page.getReviewCount() + " 条 · 平均 "
+							+ page.getAverageRating()
+									.setScale(1, RoundingMode.HALF_UP).toPlainString() + " 分");
+				}
+			}
+		}, null, null);
 	}
 }

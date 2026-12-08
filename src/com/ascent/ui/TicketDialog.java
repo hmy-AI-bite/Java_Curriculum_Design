@@ -11,6 +11,7 @@ import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -22,12 +23,14 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.table.AbstractTableModel;
 
+import com.ascent.client.OrderController;
 import com.ascent.client.Session;
 import com.ascent.client.SupportController;
 import com.ascent.common.dto.OpenTicketRequest;
 import com.ascent.common.dto.TicketDTO;
 import com.ascent.common.dto.TicketMessageDTO;
 import com.ascent.common.dto.TicketReplyRequest;
+import com.ascent.shared.dto.OrderDto;
 
 /** 客服工单：提交、查看、回复、关闭（230-233）。 */
 @SuppressWarnings("serial")
@@ -35,10 +38,15 @@ public final class TicketDialog extends JDialog {
 
 	private final Session session;
 	private final SupportController support;
+	private final OrderController orders;
 	private final TicketTableModel model = new TicketTableModel();
 	private final JTable table;
 	private final JTextArea conversation = new JTextArea();
 	private final JLabel statusLabel = new JLabel(" ");
+	private final JComboBox<String> statusFilter = new JComboBox<String>(
+			new String[] { "全部工单", "处理中", "已关闭" });
+	private java.util.List<TicketDTO> allTickets = new java.util.ArrayList<TicketDTO>();
+	private java.util.List<OrderDto> myOrders = new java.util.ArrayList<OrderDto>();
 
 	/**
 	 * 构造。
@@ -47,15 +55,18 @@ public final class TicketDialog extends JDialog {
 	 * @param session 会话
 	 * @param support 售后/工单控制器
 	 */
-	public TicketDialog(Frame owner, Session session, SupportController support) {
+	public TicketDialog(Frame owner, Session session, SupportController support, OrderController orders) {
 		super(owner, "我的工单", true);
 		this.session = session;
 		this.support = support;
+		this.orders = orders;
 		this.table = new JTable(model);
 		buildGui();
 		setSize(820, 560);
 		setMinimumSize(new Dimension(680, 440));
 		setLocationRelativeTo(owner);
+		statusFilter.addActionListener(e -> applyFilter());
+		loadOrders();
 		loadTickets();
 	}
 
@@ -65,7 +76,13 @@ public final class TicketDialog extends JDialog {
 
 		JLabel title = new JLabel("客服工单");
 		title.setFont(title.getFont().deriveFont(Font.BOLD, 15f));
-		root.add(title, BorderLayout.NORTH);
+		JPanel header = new JPanel(new BorderLayout());
+		header.add(title, BorderLayout.WEST);
+		JPanel filterRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+		filterRow.add(new JLabel("状态筛选"));
+		filterRow.add(statusFilter);
+		header.add(filterRow, BorderLayout.EAST);
+		root.add(header, BorderLayout.NORTH);
 
 		table.setRowHeight(26);
 		table.setFillsViewportHeight(true);
@@ -130,19 +147,56 @@ public final class TicketDialog extends JDialog {
 			}
 		}, new AsyncRunner.Success<List<TicketDTO>>() {
 			public void run(List<TicketDTO> rows) {
-				model.setRows(rows);
-				statusLabel.setText("共 " + model.getRowCount() + " 个工单");
-				if (model.getRowCount() > 0) {
-					table.setRowSelectionInterval(0, 0);
-				} else {
-					conversation.setText("");
-				}
+				allTickets = rows == null ? new ArrayList<TicketDTO>() : rows;
+				applyFilter();
 			}
 		}, new AsyncRunner.Failure() {
 			public void run(Exception error) {
 				statusLabel.setText("加载失败：" + Errors.friendly(error));
 			}
 		}, null);
+	}
+
+	/**
+	 * 按顶部状态筛选重绘表格。
+	 */
+	private void applyFilter() {
+		int mode = statusFilter.getSelectedIndex();
+		List<TicketDTO> filtered = new ArrayList<TicketDTO>();
+		for (TicketDTO ticket : allTickets) {
+			if (mode == 1 && !"OPEN".equals(ticket.getStatus())) {
+				continue;
+			}
+			if (mode == 2 && !"CLOSED".equals(ticket.getStatus())) {
+				continue;
+			}
+			filtered.add(ticket);
+		}
+		model.setRows(filtered);
+		statusLabel.setText("共 " + filtered.size() + " 个工单" + (mode == 0 ? "" : "（已筛选）"));
+		if (model.getRowCount() > 0) {
+			table.setRowSelectionInterval(0, 0);
+		} else {
+			conversation.setText("");
+		}
+	}
+
+	/**
+	 * 异步加载当前用户的订单，供“新建工单”下拉选择。
+	 */
+	private void loadOrders() {
+		if (orders == null) {
+			return;
+		}
+		AsyncRunner.run(new AsyncRunner.Task<List<OrderDto>>() {
+			public List<OrderDto> run() throws Exception {
+				return orders.listMyOrders(session.token());
+			}
+		}, new AsyncRunner.Success<List<OrderDto>>() {
+			public void run(List<OrderDto> rows) {
+				myOrders = rows == null ? new ArrayList<OrderDto>() : rows;
+			}
+		}, null, null);
 	}
 
 	private TicketDTO selected() {
@@ -175,15 +229,21 @@ public final class TicketDialog extends JDialog {
 
 	private void createTicket() {
 		JTextField titleField = new JTextField(24);
-		JTextField orderField = new JTextField("0", 8);
+		JComboBox<String> orderCombo = new JComboBox<String>();
+		final List<OrderDto> choices = new ArrayList<OrderDto>();
+		orderCombo.addItem("不关联订单");
+		for (OrderDto order : myOrders) {
+			orderCombo.addItem("#" + order.getOrderNo() + "  " + order.getTotalAmount() + "  " + order.getStatus());
+			choices.add(order);
+		}
 		JTextArea messageArea = new JTextArea(6, 32);
 		messageArea.setLineWrap(true);
 		messageArea.setWrapStyleWord(true);
 		JPanel form = new JPanel(new GridLayout(0, 1, 4, 4));
 		form.add(new JLabel("工单标题"));
 		form.add(titleField);
-		form.add(new JLabel("关联订单 ID（可填 0）"));
-		form.add(orderField);
+		form.add(new JLabel("关联订单（可选）"));
+		form.add(orderCombo);
 		form.add(new JLabel("问题描述"));
 		form.add(new JScrollPane(messageArea));
 		int choice = JOptionPane.showConfirmDialog(this, form, "新建工单", JOptionPane.OK_CANCEL_OPTION,
@@ -194,10 +254,9 @@ public final class TicketDialog extends JDialog {
 		String title = titleField.getText().trim();
 		String message = messageArea.getText().trim();
 		long orderId = 0L;
-		try {
-			orderId = Long.parseLong(orderField.getText().trim());
-		} catch (NumberFormatException ignored) {
-			// 非数字按 0 处理，服务端允许无关联订单
+		int index = orderCombo.getSelectedIndex();
+		if (index > 0 && index - 1 < choices.size()) {
+			orderId = choices.get(index - 1).getId();
 		}
 		if (title.isEmpty() || message.isEmpty()) {
 			JOptionPane.showMessageDialog(this, "标题和描述都要填", "提示", JOptionPane.INFORMATION_MESSAGE);

@@ -103,6 +103,9 @@ public class ProductPanel extends JPanel {
 	/** 缓存：服务器返回的全部商品，过滤和排序都在这份数据上做。 */
 	private List<ProductDto> cachedProducts = new ArrayList<ProductDto>();
 
+	/** 评分摘要缓存：商品 id → “4.9(12)”。 */
+	private final java.util.Map<Long, String> ratingCache = new java.util.concurrent.ConcurrentHashMap<Long, String>();
+
 	/** 状态文字。 */
 	private JLabel statusLabel;
 
@@ -253,13 +256,17 @@ public class ProductPanel extends JPanel {
 		statusLabel.setForeground(new Color(0x66, 0x66, 0x66));
 		center.add(statusLabel, BorderLayout.NORTH);
 
-		tableModel = new ProductTableModel();
+		tableModel = new ProductTableModel(ratingCache);
 		productTable = new JTable(tableModel);
 		productTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		productTable.setRowHeight(26);
 		productTable.setFillsViewportHeight(true);
 		// 排序统一由顶部「排序」下拉负责，禁用表头点击排序，避免两套排序互相覆盖
 		productTable.setAutoCreateRowSorter(false);
+		int[] widths = { 150, 110, 70, 90, 60, 70, 70 };
+		for (int i = 0; i < widths.length && i < productTable.getColumnModel().getColumnCount(); i++) {
+			productTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+		}
 		productTable.getTableHeader().setReorderingAllowed(false);
 		productTable.getSelectionModel().addListSelectionListener(new ProductSelectionListener());
 
@@ -408,6 +415,7 @@ public class ProductPanel extends JPanel {
 				cachedProducts = list == null ? new ArrayList<ProductDto>() : list;
 				setBusyState(false);
 				applyFilters();
+				loadRatings();
 			}
 		}, new AsyncRunner.Failure() {
 			public void run(Exception error) {
@@ -417,6 +425,41 @@ public class ProductPanel extends JPanel {
 				statusLabel.setText("加载失败：" + Errors.friendly(error));
 			}
 		}, null);
+	}
+
+	/**
+	 * 批量拉取每个商品的评分摘要，失败不影响主列表。
+	 */
+	private void loadRatings() {
+		if (reviews == null || cachedProducts.isEmpty()) {
+			return;
+		}
+		final java.util.List<ProductDto> snapshot = new ArrayList<ProductDto>(cachedProducts);
+		AsyncRunner.run(new AsyncRunner.Task<java.util.Map<Long, String>>() {
+			public java.util.Map<Long, String> run() {
+				java.util.Map<Long, String> result = new java.util.HashMap<Long, String>();
+				for (ProductDto product : snapshot) {
+					try {
+						com.ascent.common.dto.ReviewPageDTO page = reviews.list(
+								new com.ascent.common.dto.ReviewQuery(product.getId(), 0, 1, 1));
+						if (page != null && page.getReviewCount() > 0) {
+							result.put(Long.valueOf(product.getId()),
+									page.getAverageRating().setScale(1, RoundingMode.HALF_UP).toPlainString()
+											+ "(" + page.getReviewCount() + ")");
+						}
+					} catch (Exception ignored) {
+						// 单个商品查不到评分不影响列表
+					}
+				}
+				return result;
+			}
+		}, new AsyncRunner.Success<java.util.Map<Long, String>>() {
+			public void run(java.util.Map<Long, String> result) {
+				ratingCache.clear();
+				ratingCache.putAll(result);
+				tableModel.fireTableDataChanged();
+			}
+		}, null, null);
 	}
 
 	/**
@@ -653,6 +696,7 @@ public class ProductPanel extends JPanel {
 		ShoppingCartDialog dialog = new ShoppingCartDialog(parentFrame, session, cartController);
 		dialog.setVisible(true);
 		parentFrame.refreshCartCount();
+		parentFrame.refreshPending();
 		updateButtonState();
 	}
 
@@ -725,10 +769,22 @@ public class ProductPanel extends JPanel {
 		private static final long serialVersionUID = 1L;
 
 		/** 列名。 */
-		private static final String[] COLUMNS = { "药品名称", "CAS 号", "规格", "价格", "库存", "分类" };
+		private static final String[] COLUMNS = { "药品名称", "CAS 号", "规格", "价格", "库存", "分类", "评分" };
+
+		/** 评分摘要缓存：商品 id → “4.9(12)”。 */
+		private final java.util.Map<Long, String> ratings;
 
 		/** 数据。 */
 		private List<ProductDto> rows = new ArrayList<ProductDto>();
+
+		/**
+		 * 构造。
+		 *
+		 * @param ratings 评分摘要缓存
+		 */
+		ProductTableModel(java.util.Map<Long, String> ratings) {
+			this.ratings = ratings;
+		}
 
 		/**
 		 * 设置数据。
@@ -765,8 +821,11 @@ public class ProductPanel extends JPanel {
 				return "￥" + p.getPrice().setScale(2, RoundingMode.HALF_UP).toPlainString();
 			case 4:
 				return p.getStock();
-			default:
+			case 5:
 				return p.getCategory();
+			default:
+				String rating = ratings.get(Long.valueOf(p.getId()));
+				return rating == null ? "—" : rating;
 			}
 		}
 	}

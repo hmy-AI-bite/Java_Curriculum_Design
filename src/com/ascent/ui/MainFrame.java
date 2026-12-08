@@ -87,6 +87,15 @@ public class MainFrame extends JFrame {
 	/** 购物车总件数，由服务端同步而来，只用于状态栏展示。 */
 	protected int cartCount;
 
+	/** 待收货订单数。 */
+	protected int pendingShip;
+
+	/** 待评价商品数。 */
+	protected int pendingReview;
+
+	/** 有客服回复的工单数。 */
+	protected int pendingTicket;
+
 	/** 状态栏。 */
 	protected JLabel statusLabel;
 
@@ -126,6 +135,7 @@ public class MainFrame extends JFrame {
 		setLocationRelativeTo(null);
 		addWindowListener(new WindowCloser());
 		refreshCartCount();
+		refreshPending();
 
 		SwingUtilities.invokeLater(new Runnable() {
 			public void run() {
@@ -185,7 +195,8 @@ public class MainFrame extends JFrame {
 		}
 		statusLabel.setText("当前用户：" + session.user().getUsername()
 				+ (session.isAdmin() ? "（管理员）" : "")
-				+ "    购物车：" + cartCount + " 件");
+				+ "    购物车：" + cartCount + " 件"
+				+ "    待收货 " + pendingShip + " · 待评价 " + pendingReview + " · 工单回复 " + pendingTicket);
 	}
 
 	/**
@@ -231,13 +242,87 @@ public class MainFrame extends JFrame {
 		OrderHistoryDialog dialog = new OrderHistoryDialog(this, session, orderController,
 				reviewController, supportController);
 		dialog.setVisible(true);
+		refreshPending();
 	}
 
 	/**
 	 * 打开“我的工单”。
 	 */
 	public void openTickets() {
-		new TicketDialog(this, session, supportController).setVisible(true);
+		new TicketDialog(this, session, supportController, orderController).setVisible(true);
+		refreshPending();
+	}
+
+	/**
+	 * 汇总“待收货 / 待评价 / 工单回复”三项待办并刷新状态栏。
+	 *
+	 * <p>
+	 * 三个接口串行调用，任意一个失败只把对应项记 0，不影响其他项。
+	 * 结果回到 EDT 后再改状态栏，避免并发写 Swing 组件。
+	 * </p>
+	 */
+	public void refreshPending() {
+		AsyncRunner.run(new AsyncRunner.Task<int[]>() {
+			public int[] run() {
+				int[] result = new int[3];
+				try {
+					List<com.ascent.shared.dto.OrderDto> orders = orderController.listMyOrders(session.token());
+					if (orders != null) {
+						for (com.ascent.shared.dto.OrderDto order : orders) {
+							if ("SHIPPED".equals(order.getStatus())) {
+								result[0]++;
+							}
+						}
+					}
+				} catch (Exception ignored) {
+					// 订单接口失败时按 0 计
+				}
+				try {
+					java.util.Set<Long> reviewed = new java.util.HashSet<Long>();
+					List<com.ascent.common.dto.ReviewDTO> mine = reviewController.mine(session.token());
+					if (mine != null) {
+						for (com.ascent.common.dto.ReviewDTO review : mine) {
+							reviewed.add(Long.valueOf(review.getOrderId()));
+						}
+					}
+					List<com.ascent.shared.dto.OrderDto> completed = orderController.listMyOrders(session.token());
+					if (completed != null) {
+						for (com.ascent.shared.dto.OrderDto order : completed) {
+							if ("COMPLETED".equals(order.getStatus()) && !reviewed.contains(Long.valueOf(order.getId()))) {
+								result[1]++;
+							}
+						}
+					}
+				} catch (Exception ignored) {
+					// 评价接口失败时按 0 计
+				}
+				try {
+					List<com.ascent.common.dto.TicketDTO> tickets = supportController.myTickets(session.token());
+					if (tickets != null) {
+						for (com.ascent.common.dto.TicketDTO ticket : tickets) {
+							if ("CLOSED".equals(ticket.getStatus())) {
+								continue;
+							}
+							List<com.ascent.common.dto.TicketMessageDTO> messages = ticket.getMessages();
+							if (messages != null && !messages.isEmpty()
+									&& messages.get(messages.size() - 1).isAdmin()) {
+								result[2]++;
+							}
+						}
+					}
+				} catch (Exception ignored) {
+					// 工单接口失败时按 0 计
+				}
+				return result;
+			}
+		}, new AsyncRunner.Success<int[]>() {
+			public void run(int[] result) {
+				pendingShip = result[0];
+				pendingReview = result[1];
+				pendingTicket = result[2];
+				refreshStatus();
+			}
+		}, null, null);
 	}
 
 	/**
@@ -454,9 +539,17 @@ public class MainFrame extends JFrame {
 	 */
 	class AboutActionListener implements ActionListener {
 		public void actionPerformed(ActionEvent event) {
-			String msg = "AscentSys 药品销售管理系统\nJava SE 11 + Swing 课程设计\n\n"
-					+ "协议版本：" + com.ascent.shared.Protocol.VERSION + "\n"
-					+ "当前用户：" + session.user().getUsername();
+			String msg = "AscentSys 药品销售管理系统\n"
+					+ "Java SE 11 + Swing 课程设计\n\n"
+					+ "协议版本：" + com.ascent.shared.Protocol.VERSION + "（商品/购物车/订单/售后/工单/评价/统计）\n"
+					+ "服务器地址：127.0.0.1:" + com.ascent.shared.Protocol.DEFAULT_PORT
+					+ "（先运行 ServerMain 或 start-all.bat）\n"
+					+ "当前用户：" + session.user().getUsername() + (session.isAdmin() ? "（管理员）" : "（普通用户）") + "\n\n"
+					+ "常用操作\n"
+					+ "  · 搜索框支持按 名称 / CAS 号 / 分子式 过滤，右侧下拉可按价格、库存、规格排序\n"
+					+ "  · 商品详情页可指定数量加入购物车；「用户」菜单里有我的订单、我的工单\n"
+					+ "  · 订单详情页可确认收货、评价商品、申请售后；管理员在「管理」菜单打开管理后台\n\n"
+					+ "演示账号：user1 / 1（普通用户）    admin / admin123（管理员）";
 			JOptionPane.showMessageDialog(MainFrame.this, msg, "关于",
 					JOptionPane.INFORMATION_MESSAGE);
 		}

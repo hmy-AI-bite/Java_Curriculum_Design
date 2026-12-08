@@ -178,6 +178,24 @@ SocketAuthController 等 → SocketConnection（一个连接，同步请求-响�
 
 ---
 
+### 本轮新增（2026-12-08）：一档体验补齐
+
+六项都只改前端，后端零改动：
+
+| 能力 | 位置 | 说明 |
+|---|---|---|
+| 商品列表评分列 | `ui/ProductPanel.ProductTableModel` | 列表显示 `5.0(4)` 形式的平均分与条数；打开列表后异步逐个查 `106`，失败的商品显示 `—` |
+| 详情页评分摘要 | `ui/ProductDetailsDialog.loadReviewSummary()` | 「查看评价」旁显示「共 N 条 · 平均 x.x 分」 |
+| 新建工单选订单 | `ui/TicketDialog.createTicket()` | 「关联订单」改为下拉，来源 `orders.listMyOrders()`，无需再手填订单 ID |
+| 工单状态筛选 | `ui/TicketDialog.statusFilter` | 顶部下拉：全部 / 处理中 / 已关闭，本地过滤 |
+| 主界面待办徽标 | `ui/MainFrame.refreshPending()` | 状态栏追加「待收货 x · 待评价 y · 工单回复 z」，登录后、打开订单/工单/购物车后刷新 |
+| 完善「关于」页 | `ui/MainFrame.AboutActionListener` | 补充协议版本、服务器地址、常用操作与演示账号 |
+
+- 截图：`screenshots/main-pending.png`（评分列 + 状态栏待办）、`screenshots/tickets-v2.png`（工单状态筛选）、`screenshots/details-qty.png`（评分摘要 + 数量）。
+- 验证：`_check/FeatureProbe` 16/16 仍通过；`_check/UiShot5` 截图时主窗口状态栏显示「待收货 0 · 待评价 3 · 工单回复 1」，与接口返回一致。
+
+---
+
 ## 七、相关分支
 
 | 分支 | 说明 |
