@@ -1,7 +1,7 @@
 @echo off
 rem ============================================================
 rem  AscentSys - start client only
-rem  The mock server must be running first (start-server.bat).
+rem  The server must already be running (start-server.bat).
 rem ============================================================
 chcp 65001 >nul
 cd /d "%~dp0"
@@ -13,7 +13,6 @@ exit /b 0
 
 :NO_BUILD
 echo.
-echo [ERROR] bin\ not found. Compile first (see README).
-echo.
+echo [ERROR] bin\ not found. Double click build.bat first.
 pause
 exit /b 1
