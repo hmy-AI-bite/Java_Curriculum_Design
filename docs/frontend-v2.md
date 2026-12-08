@@ -60,8 +60,9 @@ Copy-Item src\resources\app.properties bin\app.properties -Force
 
 > 截图是连**正式后端**拍的：产品 1 库存 278，是本次联调下单扣了 2 件之后的值。
 
-`start-all.bat` 仍保留，但其中启动的是 MockServer，只用于离线演示；
-正式联调请用上面的 `ServerMain`，两者不要同时占用 5150 端口。
+`start-all.bat` 直接启动**正式后端**（`com.ascent.server.ServerMain`），不再使用 MockServer；
+第一次运行前先双击 `build.bat` 编译出 `bin\`，之后每次改代码也重新跑一次 `build.bat`。
+也可以分开启动：`start-server.bat` 起服务端，`start-client.bat` 起客户端。
 
 ---
 
