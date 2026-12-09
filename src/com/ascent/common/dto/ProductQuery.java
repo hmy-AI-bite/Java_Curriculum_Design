@@ -15,9 +15,18 @@ public final class ProductQuery implements Serializable {
     private final String keyword;
     private final String category;
 
+    /** 旧序列化请求没有此字段时为 null，仍按全部字段匹配。 */
+    private final String field;
+
     public ProductQuery(String keyword, String category) {
+        this(keyword, category, null);
+    }
+
+    /** field 支持 all/name/cas/formula；空值或未知值按 all 处理。 */
+    public ProductQuery(String keyword, String category, String field) {
         this.keyword = keyword;
         this.category = category;
+        this.field = field;
     }
 
     public String getKeyword() {
@@ -26,6 +35,10 @@ public final class ProductQuery implements Serializable {
 
     public String getCategory() {
         return category;
+    }
+
+    public String getField() {
+        return field;
     }
 
     @Override

@@ -1,5 +1,10 @@
 # 给后端：搜索 / 排序 / 加购数量的接口提案
 
+> 后端落实（2026-12-09）：107 字段搜索与 214 原子增减购物车已实现，协议为 2.4。
+> 正式帧、边界规则和前端接入示例见 [接口 2.4](api-frontend-2.4.md)。
+> 注意：107 是公开接口，只发送一个 shared.dto.ProductQuery；下文原提案所写 token + payload 参数数量不适用。
+> 本文其余内容保留为原始提案；当前前端未切换到新增接口，排序沿用本地实现。
+
 > 提出方：前端（`deliverable/frontend-v2`）
 > 当前协议版本：2.3（`shared/Protocol.java`，由后端维护）
 > 本文档只提提案，**不改协议、不改后端**；前端已经能独立工作，后端可自行决定是否采纳。
@@ -59,7 +64,7 @@ payload = shared.dto.ProductQuery { String field; String keyword; }
 
 `src/com/ascent/client/SocketProductController.java`：
 
-```java
+```text
 @Override
 public List<ProductDto> search(String keyword) throws IOException, ApiException {
     Result<?> result = connection.call(Protocol.OP_SEARCH_PRODUCTS_V2,
@@ -104,7 +109,7 @@ payload = common.dto.CartDelta { long productId; int delta; }
 
 `src/com/ascent/client/SocketCartController.java`：
 
-```java
+```text
 @Override
 public List<CartLineDTO> addQuantity(String token, long productId, int quantity)
         throws IOException, ApiException {

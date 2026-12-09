@@ -23,6 +23,7 @@ public final class CustomerOperations {
         switch (v2) {
             case Protocol.OP_GET_CART: return OpCode.GET_CART;
             case Protocol.OP_SET_CART_ITEM: return OpCode.SET_CART_ITEM;
+            case Protocol.OP_ADD_CART_ITEM: return OpCode.ADD_CART_ITEM;
             case Protocol.OP_CLEAR_CART: return OpCode.CLEAR_CART;
             case Protocol.OP_CHECKOUT_CART: return OpCode.CHECKOUT_CART;
             case Protocol.OP_APPLY_REFUND: return OpCode.APPLY_REFUND;
@@ -53,6 +54,7 @@ public final class CustomerOperations {
         switch (op) {
             case OpCode.GET_CART:
             case OpCode.SET_CART_ITEM:
+            case OpCode.ADD_CART_ITEM:
             case OpCode.CLEAR_CART:
             case OpCode.CHECKOUT_CART:
             case OpCode.APPLY_REFUND:
@@ -82,6 +84,7 @@ public final class CustomerOperations {
     }
     public static boolean hasPayload(int op) {
         switch (op) {
+            case OpCode.ADD_CART_ITEM:
             case OpCode.SET_CART_ITEM:
             case OpCode.APPLY_REFUND:
             case OpCode.ADMIN_REVIEW_REFUND:
@@ -110,6 +113,7 @@ public final class CustomerOperations {
         switch (op) {
             case OpCode.GET_CART: return carts.list(id);
             case OpCode.SET_CART_ITEM: return carts.set(id, payload(payload, OrderItemDTO.class));
+            case OpCode.ADD_CART_ITEM: return carts.add(id, payload(payload, CartDelta.class));
             case OpCode.CLEAR_CART: return carts.clear(id);
             case OpCode.CHECKOUT_CART: return carts.checkout(id);
             case OpCode.APPLY_REFUND: return refunds.apply(id, payload(payload, RefundRequest.class));

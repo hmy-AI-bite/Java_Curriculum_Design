@@ -17,7 +17,7 @@ public final class ProductService {
         this.productDao = productDao;
     }
 
-    /** 公开查询，支持名称/CAS/分子式关键字与分类组合筛选。 */
+    /** 公开查询，支持指定名称/CAS/分子式字段，并与分类组合筛选；旧请求保持三字段搜索。 */
     public List<ProductDTO> list(ProductQuery query) throws AppException {
         try {
             return productDao.list(query);

@@ -2,7 +2,8 @@
 
 更新：2026-12-04。后端扩展已完成，前端 UI 和控制器未修改。所有数据继续使用 Java 文件存储，不使用 SQL 或数据库驱动。
 
-本文记录 2.1 业务接口。当前扩展为 2.3，发货收货、评价、库存统计和退款恢复原状态见 [高优先级功能](api-priority.md)。
+本文记录 2.1 业务接口。当前扩展为 2.4，发货收货、评价、库存统计和退款恢复原状态见 [高优先级功能](api-priority.md)，
+新增 214/common 44 原子增减购物车见 [前端需求接口 2.4](api-frontend-2.4.md)。2026-12-09 已同步前端 v2 页面，下文 UI 未修改是 2.1 时的历史状态。
 
 ## 本次需要同步给前端的内容
 
@@ -118,7 +119,7 @@ DTO 未标包名时均为 `com.ascent.common.dto`；常量名在 common 中不�
 
 下面每一步均需检查 Result.isOk()，`call` 代表按上述对象流帧格式发送一次并读取响应，token 由原 102 登录取得：
 
-```java
+```text
 call(211, token, new OrderItemDTO(productId, 2));
 call(210, token); // List<CartLineDTO>
 OrderDto order = (OrderDto) call(213, token).getData();

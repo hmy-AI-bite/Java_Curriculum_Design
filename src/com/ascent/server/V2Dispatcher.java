@@ -53,6 +53,7 @@ public final class V2Dispatcher {
             case Protocol.OP_GET_ALL_PRODUCTS: return 0;
             case Protocol.OP_GET_PRODUCTS:
             case Protocol.OP_SEARCH_PRODUCTS:
+            case Protocol.OP_SEARCH_PRODUCTS_V2:
             case Protocol.OP_LIST_ORDERS: return 1;
             case Protocol.OP_LOGIN:
             case Protocol.OP_REGISTER:
@@ -105,6 +106,12 @@ public final class V2Dispatcher {
                     break;
                 case Protocol.OP_SEARCH_PRODUCTS:
                     data = productList(new ProductQuery(text(args[0]), null));
+                    break;
+                case Protocol.OP_SEARCH_PRODUCTS_V2:
+                    if (!(args[0] instanceof com.ascent.shared.dto.ProductQuery))
+                        throw validation("搜索参数必须为 shared.dto.ProductQuery");
+                    com.ascent.shared.dto.ProductQuery query = (com.ascent.shared.dto.ProductQuery) args[0];
+                    data = productList(new ProductQuery(query.getKeyword(), null, query.getField()));
                     break;
                 case Protocol.OP_LOGIN:
                     UserDTO logged = auth.login(new LoginRequest(text(args[0]), text(args[1])));

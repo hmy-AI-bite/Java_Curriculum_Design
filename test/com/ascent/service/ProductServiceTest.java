@@ -40,6 +40,33 @@ class ProductServiceTest {
         assertTrue(f.products.list(new ProductQuery("_", null)).isEmpty());
     }
 
+    @Test void fieldSearchKeepsFieldsSeparateAndCombinesWithCategory() throws Exception {
+        ProductDTO name = f.products.save(new ProductDTO(0, "Alpha 药", "123", null, "H2O", 1, 1, "西药"));
+        ProductDTO cas = f.products.save(new ProductDTO(0, "其他", "ALPHA-2", null, null, 1, 1, "保健药"));
+        ProductDTO formula = f.products.save(new ProductDTO(0, "分子", null, null, "ALPHA3", 1, 1, "西药"));
+        assertEquals(name.getId(), f.products.list(new ProductQuery(" alpha ", null, " NAME ")).get(0).getId());
+        assertEquals(1, f.products.list(new ProductQuery("alpha", null, "name")).size());
+        assertEquals(cas.getId(), f.products.list(new ProductQuery("alpha", null, "CAS")).get(0).getId());
+        assertEquals(formula.getId(), f.products.list(new ProductQuery("alpha", null, "formula")).get(0).getId());
+        assertTrue(f.products.list(new ProductQuery("alpha", "西药", "cas")).isEmpty());
+        assertEquals(2, f.products.list(new ProductQuery("alpha", "西药", "all")).size());
+        // 未知字段降级为旧三字段匹配；分类不是关键字匹配字段。
+        assertEquals(3, f.products.list(new ProductQuery("alpha", null, "unknown")).size());
+        assertEquals(3, f.products.list(new ProductQuery("alpha", null)).size());
+        assertEquals(3, f.products.list(new ProductQuery(null, null, "formula")).size());
+        assertEquals(3, f.products.list(new ProductQuery("  ", null, "cas")).size());
+        assertTrue(f.products.list(new ProductQuery("西药", null, "all")).isEmpty());
+    }
+
+    @Test void fieldSearchUsesLiteralCaseInsensitiveMatchingAndStableIds() throws Exception {
+        ProductDTO first = f.products.save(new ProductDTO(0, "I_%", null, null, null, 1, 1, null));
+        f.product("普通", 1, 1);
+        assertEquals(first.getId(), f.products.list(new ProductQuery("i_%", null, "name")).get(0).getId());
+        assertEquals(1, f.products.list(new ProductQuery("%", null, "name")).size());
+        assertTrue(f.products.list(new ProductQuery("%", null, "cas")).isEmpty());
+        assertEquals(first.getId(), f.products.list(new ProductQuery("", null, null)).get(0).getId());
+    }
+
     @Test void savesUpdatesAndDeletesPersistently() throws Exception {
         ProductDTO p = f.product("  原名  ", 150, 5);
         assertTrue(p.getId() > 0);
