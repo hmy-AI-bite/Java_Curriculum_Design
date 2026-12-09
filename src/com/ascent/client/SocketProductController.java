@@ -62,6 +62,17 @@ public class SocketProductController implements ProductController {
 	}
 
 	/**
+	 * 按字段搜索（协议 2.4 的 107）。只传一个 {@code ProductQuery}，不带 token。
+	 */
+	public List<ProductDto> searchByField(String field, String keyword)
+			throws IOException, ApiException {
+		String target = keyword == null ? "" : keyword;
+		Result<?> result = connection.call(Protocol.OP_SEARCH_PRODUCTS_V2,
+				new com.ascent.shared.dto.ProductQuery(field, target));
+		return castProducts(result.getData());
+	}
+
+	/**
 	 * 把响应数据转成商品列表。
 	 *
 	 * @param data 响应数据

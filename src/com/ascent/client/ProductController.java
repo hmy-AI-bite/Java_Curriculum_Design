@@ -47,6 +47,22 @@ public interface ProductController {
 	List<ProductDto> searchProducts(String keyword) throws IOException, ApiException;
 
 	/**
+	 * 按指定字段搜索商品（协议 2.4 的 107）。
+	 *
+	 * <p>
+	 * 字段取值 {@code all / name / cas / formula}，由服务端归一；
+	 * 未知值退回 {@code all}。107 不带 token，也不支持分类过滤。
+	 * </p>
+	 *
+	 * @param field   搜索字段
+	 * @param keyword 关键字，空串等价于查全部
+	 * @return 商品列表
+	 * @throws IOException  网络故障
+	 * @throws ApiException 业务失败
+	 */
+	List<ProductDto> searchByField(String field, String keyword) throws IOException, ApiException;
+
+	/**
 	 * 关闭底层连接。窗口关闭时必须调用。
 	 */
 	void close();

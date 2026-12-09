@@ -13,7 +13,7 @@ import com.ascent.shared.Result;
 import com.ascent.shared.dto.OrderDto;
 
 /**
- * {@link CartController} 的 socket 实现，对应协议 2.1 的 210-213。
+ * {@link CartController} 的 socket 实现，对应协议 2.4 的 210-214。
  *
  * @author ascent
  * @version 2.1
@@ -63,8 +63,9 @@ public class SocketCartController implements CartController {
 	 * 增加指定数量。
 	 *
 	 * <p>
-	 * 协议 2.3 没有增量操作码，这里“先查再 set 绝对值”。后端将来补
-	 * {@code 214 ADD_CART_ITEM(productId, delta)} 时，只改这个方法即可。
+	 * 协议 2.4 的 214 是<b>原子</b>增量操作：服务端在同一个文件事务里
+	 * 读、加减、校验库存并写回，不会出现“先查再 set”被并发覆盖的问题。
+	 * 214 不幂等，所以用 {@link SocketConnection#callNoRenew} 关闭自动续期重试。
 	 * </p>
 	 */
 	public List<CartLineDTO> addQuantity(String token, long productId, int quantity)
@@ -72,13 +73,25 @@ public class SocketCartController implements CartController {
 		if (quantity <= 0) {
 			throw new ApiException(ErrorCode.VALIDATION_ERROR, "加入购物车的数量必须大于 0");
 		}
-		int current = 0;
-		for (CartLineDTO line : list(token)) {
-			if (line.getProductId() == productId) {
-				current = line.getQuantity();
-			}
+		return adjustDelta(token, productId, quantity);
+	}
+
+	/**
+	 * 原子增减（214）：{@code delta} 可为负，结果 0 时服务端移除该行。
+	 *
+	 * <p>
+	 * 用 {@link SocketConnection#callNoRenew} 关闭自动续期重试——214 不幂等，
+	 * 重放可能把「加 2」执行成「加 4」。
+	 * </p>
+	 */
+	public List<CartLineDTO> adjustDelta(String token, long productId, int delta)
+			throws IOException, ApiException {
+		if (delta == 0) {
+			throw new ApiException(ErrorCode.VALIDATION_ERROR, "增减数量不能为 0");
 		}
-		return set(token, productId, current + quantity);
+		Result<?> result = connection.callNoRenew(Protocol.OP_ADD_CART_ITEM, token,
+				new com.ascent.common.dto.CartDelta(productId, delta));
+		return lines(result.getData());
 	}
 
 	public boolean clear(String token) throws IOException, ApiException {

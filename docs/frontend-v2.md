@@ -194,14 +194,27 @@ SocketAuthController 等 → SocketConnection（一个连接，同步请求-响�
 - 截图：`screenshots/main-pending.png`（评分列 + 状态栏待办）、`screenshots/tickets-v2.png`（工单状态筛选）、`screenshots/details-qty.png`（评分摘要 + 数量）。
 - 验证：`_check/FeatureProbe` 16/16 仍通过；`_check/UiShot5` 截图时主窗口状态栏显示「待收货 0 · 待评价 3 · 工单回复 1」，与接口返回一致。
 
+### 本轮新增（2026-12-09）：对接协议 2.4（107 字段搜索 / 214 原子加购）
+
+后端 `main@545ce40` 已实现 107 与 214，本分支合并后让客户端真正用上：
+
+| 协议 | 客户端落点 | 行为 |
+|---|---|---|
+| `107 SEARCH_PRODUCTS_V2` | `client/SocketProductController.searchByField()` + `ui/ProductPanel.doSearch()` | 搜索范围选「名称 / CAS 号 / 分子式」时走服务端；选「全部字段」或关键字为空仍在本地过滤。107 不带 token、不支持分类过滤，返回后仍在本地套分类/排序 |
+| `214 ADD_CART_ITEM` | `client/SocketCartController.adjustDelta()` / `addQuantity()` | 详情页「买 N 件」和列表加购改为一次原子调用，不再「先查再 211 覆盖」；214 不幂等，走 `SocketConnection.callNoRenew()` 关闭自动续期重试 |
+
+- **补齐了后端漏提交的两个类**：`shared/dto/ProductQuery.java`、`common/dto/CartDelta.java`。`main@545ce40` 引用它们但文件不在树里，`main` 编译不过（`找不到符号 CartDelta / ProductQuery`），本分支已补上，需要后端 cherry-pick 或合回。
+- 联调（`_check/CompatProbe`，对 `ServerMain` 真实跑）：107 的 name / cas / formula / 未知字段退回全部 四项 PASS；214 的 +2、-1、复位 三项 PASS，7/7 全过。
+- 编译：`javac --release 11` 116 个源文件 0 错误。
+
 ---
 
 ## 七、相关分支
 
 | 分支 | 说明 |
 |---|---|
-| `main` | 队友后端，协议 2.3，稳定基线 |
-| `deliverable/frontend-v2` | **本分支**，客户端 v2 + 已合并 main |
+| `main` | 队友后端，协议 2.4（含 107 / 214），稳定基线 |
+| `deliverable/frontend-v2` | **本分支**，客户端 v2 + 已合并 main（含补齐的两个协议 DTO） |
 | `wip/client-v2-full` | 基于最初提交的完整可运行版，含旧服务端改造与更多文档；仅作开发留档，不用于合并 |
 
 ---

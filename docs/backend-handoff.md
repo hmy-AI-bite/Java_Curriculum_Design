@@ -152,3 +152,41 @@ java -cp target/classes com.ascent.ui.Ascentsys
 
 前端这边的对照证据：`docs/screenshots/main-sort.png`（排序 + 搜索范围）、
 `docs/screenshots/details-qty.png`（数量输入），以及 `docs/frontend-v2.md` 第六节。
+
+---
+
+## 七、2026-12-09 联调结果与两个漏提交的文件
+
+`main@545ce40`（协议 2.4）合并进本分支后，前端已接着把 107 / 214 用起来。联调时发现两件事：
+
+### 1. `main@545ce40` 漏提交了两个被引用的类，`main` 本身编译不过
+
+```
+src/com/ascent/service/CartService.java:29: 错误: 找不到符号 CartDelta
+src/com/ascent/server/V2Dispatcher.java:111: 错误: 找不到符号
+        符号: 类 ProductQuery  位置: 包 com.ascent.shared.dto
+```
+
+树里只有 `common/dto/ProductQuery.java`，没有 `shared/dto/ProductQuery.java`；`CartDelta` 两个包里都没有。本分支已按文档语义补齐：
+
+| 文件 | 形态 |
+|---|---|
+| `src/com/ascent/shared/dto/ProductQuery.java` | `implements Serializable`，`serialVersionUID = 1L`，构造 `(String field, String keyword)`，getter `getField()` / `getKeyword()` |
+| `src/com/ascent/common/dto/CartDelta.java` | `implements Serializable`，`serialVersionUID = 1L`，构造 `(long productId, int delta)`，getter `getProductId()` / `getDelta()` |
+
+**请后端 cherry-pick 或合回这两个文件**，否则 `main` 无法构建。若后端自己另写版本，务必保持上面的类名、包名、构造函数顺序和 `serialVersionUID = 1L`，否则 socket 反序列化会报 `InvalidClassException`。
+
+### 2. 前端联调结果（`_check/CompatProbe`，对真实 `ServerMain`）
+
+| 用例 | 结果 |
+|---|---|
+| 107 name 搜索「产品1」 | PASS |
+| 107 cas 搜索 `177900-48-8` | PASS |
+| 107 formula 搜索 `C12H22N2O1` | PASS |
+| 107 未知字段退回全部（关键字「产品2」） | PASS |
+| 214 增量 +2 | PASS |
+| 214 增量 -1 | PASS |
+| 214 复位 | PASS |
+
+前端实现要点：214 走 `SocketConnection.callNoRenew()`，**关闭自动续期重试**（214 非幂等，重放会重复加减）；107 只传一个 `ProductQuery`、不带 token，且不返回分类过滤，客户端拿到结果后再本地套分类与排序。
+

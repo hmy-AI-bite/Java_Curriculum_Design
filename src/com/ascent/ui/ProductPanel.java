@@ -463,10 +463,57 @@ public class ProductPanel extends JPanel {
 	}
 
 	/**
-	 * 搜索：在本地缓存上按所选字段过滤。
+	 * 搜索：选了具体字段时交给服务端 107，其余情况在本地缓存上过滤。
+	 *
+	 * <p>
+	 * 107 不返回分类过滤，也不带排序，所以结果回来后仍在本地套用
+	 * 分类、排序和状态文案，保证两种搜索路径表现一致。
+	 * </p>
 	 */
 	private void doSearch() {
-		applyFilters();
+		String keyword = searchField == null ? "" : searchField.getText().trim();
+		String scope = searchScopeComboBox == null ? "全部字段"
+				: String.valueOf(searchScopeComboBox.getSelectedItem());
+		final String field = scopeToField(scope);
+		if (keyword.isEmpty() || "all".equals(field)) {
+			applyFilters();
+			return;
+		}
+		final String targetKeyword = keyword;
+		AsyncRunner.run(new AsyncRunner.Task<List<ProductDto>>() {
+			public List<ProductDto> run() throws Exception {
+				return controller.searchByField(field, targetKeyword);
+			}
+		}, new AsyncRunner.Success<List<ProductDto>>() {
+			public void run(List<ProductDto> result) {
+				cachedProducts = new ArrayList<ProductDto>(result);
+				applyFilters();
+			}
+		}, new AsyncRunner.Failure() {
+			public void run(Exception error) {
+				statusLabel.setText("服务端搜索失败，已退回本地过滤：" + Errors.friendly(error));
+				applyFilters();
+			}
+		}, null);
+	}
+
+	/**
+	 * 把搜索范围下拉的文案映射成 107 的字段名。
+	 *
+	 * @param scope 下拉文案
+	 * @return all / name / cas / formula
+	 */
+	private static String scopeToField(String scope) {
+		if ("名称".equals(scope)) {
+			return "name";
+		}
+		if ("CAS 号".equals(scope) || "CAS号".equals(scope)) {
+			return "cas";
+		}
+		if ("分子式".equals(scope)) {
+			return "formula";
+		}
+		return "all";
 	}
 
 	/**

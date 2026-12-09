@@ -74,6 +74,25 @@ public interface CartController {
 			throws IOException, ApiException;
 
 	/**
+	 * 原子增减某商品的购物车数量（协议 2.4 的 214）。
+	 *
+	 * <p>
+	 * {@code delta} 为正表示增加、为负表示减少，不能为 0；结果为 0 时服务端移除该行。
+	 * 与 {@link #set} 不同，这里由服务端在同一事务内读改写，不会覆盖并发修改；
+	 * 但 214 不幂等，网络异常后应先查询再重试。
+	 * </p>
+	 *
+	 * @param token     会话令牌
+	 * @param productId 商品主键
+	 * @param delta     增减数量，不能为 0
+	 * @return 修改后的购物车
+	 * @throws IOException  网络故障
+	 * @throws ApiException 业务失败，如库存不足
+	 */
+	List<CartLineDTO> adjustDelta(String token, long productId, int delta)
+			throws IOException, ApiException;
+
+	/**
 	 * 清空购物车。
 	 *
 	 * @param token 会话令牌

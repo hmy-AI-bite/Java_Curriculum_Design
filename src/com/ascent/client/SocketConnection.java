@@ -145,6 +145,32 @@ public class SocketConnection {
 	}
 
 	/**
+	 * 发一次请求，但**不**做续期重试。
+	 *
+	 * <p>
+	 * 协议 2.4 的 214（原子增减购物车）不幂等：如果服务端已经处理、
+	 * 只是响应丢失，自动重试会重复加减。这类请求必须用本方法，
+	 * 失败后由调用方重新查询状态再决定下一步。
+	 * </p>
+	 *
+	 * @param opCode  操作码
+	 * @param payload 参数
+	 * @return 服务端返回的结果
+	 * @throws IOException  网络故障
+	 * @throws ApiException 业务失败
+	 */
+	public synchronized Result<?> callNoRenew(int opCode, Object... payload)
+			throws IOException, ApiException {
+		boolean previous = renewEnabled;
+		renewEnabled = false;
+		try {
+			return call(opCode, payload);
+		} finally {
+			renewEnabled = previous;
+		}
+	}
+
+	/**
 	 * 判断业务失败是不是“会话失效”。
 	 *
 	 * @param error 业务异常
