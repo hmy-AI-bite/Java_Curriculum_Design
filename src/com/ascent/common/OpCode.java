@@ -44,6 +44,9 @@ public final class OpCode {
     /** 整车结算并清空；详见 docs/api-business.md。 */
     public static final int CHECKOUT_CART = 43;
 
+    /** 原子增减购物车：payload = CartDelta，data = List<CartLineDTO>；详见 docs/api-frontend-2.4.md。 */
+    public static final int ADD_CART_ITEM = 44;
+
     /** 申请整单售后退款；详见 docs/api-business.md。 */
     public static final int APPLY_REFUND = 50;
 

@@ -1,6 +1,7 @@
 package com.ascent.server;
 
 import com.ascent.BackendFixture;
+import com.ascent.client.*;
 import com.ascent.common.OpCode;
 import com.ascent.common.dto.*;
 import com.ascent.common.protocol.Request;
@@ -226,6 +227,91 @@ class SocketIntegrationTest {
             StockAlertDTO status = (StockAlertDTO) admin.v2(Protocol.OP_ADMIN_GET_STOCK_STATUS, adminToken, p.getId()).getData();
             assertEquals("NORMAL", status.getLevel());
             assertEquals(3, status.getProduct().getStock());
+        }
+    }
+
+    @Test void frontend24FramesHandleErrorsWithoutBreakingNextRequest() throws Exception {
+        ProductDTO p = f.product("商品", 199, 10);
+        try (LoopbackServer server = new LoopbackServer(); Wire wire = new Wire(server.port(), false)) {
+            Result<?> found = wire.v2(Protocol.OP_SEARCH_PRODUCTS_V2,
+                    new com.ascent.shared.dto.ProductQuery("cas", "50-78"));
+            assertEquals(p.getId(), ((ProductDto) ((List<?>) found.getData()).get(0)).getId());
+            assertEquals(ErrorCode.VALIDATION_ERROR, wire.v2(Protocol.OP_SEARCH_PRODUCTS_V2, "wrong").getErrorCode());
+            assertTrue(wire.v2(Protocol.OP_GET_CATEGORIES).isOk());
+            assertEquals(ErrorCode.UNAUTHENTICATED,
+                    wire.v2(Protocol.OP_ADD_CART_ITEM, "fake", new CartDelta(p.getId(), 1)).getErrorCode());
+            String token = ((LoginResult) wire.v2(Protocol.OP_LOGIN, "alice", "secret123").getData()).getToken();
+            assertEquals(ErrorCode.VALIDATION_ERROR, wire.v2(Protocol.OP_ADD_CART_ITEM, token, null).getErrorCode());
+            Result<?> added = wire.v2(Protocol.OP_ADD_CART_ITEM, token, new CartDelta(p.getId(), 3));
+            assertEquals(3, ((CartLineDTO) ((List<?>) added.getData()).get(0)).getQuantity());
+            assertEquals(ErrorCode.STOCK_NOT_ENOUGH,
+                    wire.v2(Protocol.OP_ADD_CART_ITEM, token, new CartDelta(p.getId(), 8)).getErrorCode());
+            assertTrue(wire.v2(Protocol.OP_SET_CART_ITEM, token, new OrderItemDTO(p.getId(), 2)).isOk());
+            assertEquals(2, ((CartLineDTO) ((List<?>) wire.v2(Protocol.OP_GET_CART, token).getData()).get(0)).getQuantity());
+        }
+    }
+
+    @Test void sameAccountCanAddFromTwoSocketConnectionsWithoutLosingQuantity() throws Exception {
+        ProductDTO p = f.product("商品", 199, 10);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try (LoopbackServer server = new LoopbackServer(); Wire a = new Wire(server.port(), false);
+             Wire b = new Wire(server.port(), false)) {
+            String token = ((LoginResult) a.v2(Protocol.OP_LOGIN, "alice", "secret123").getData()).getToken();
+            CountDownLatch start = new CountDownLatch(1);
+            Future<Result<?>> first = workers.submit(() -> { start.await(); return a.v2(Protocol.OP_ADD_CART_ITEM, token, new CartDelta(p.getId(), 3)); });
+            Future<Result<?>> second = workers.submit(() -> { start.await(); return b.v2(Protocol.OP_ADD_CART_ITEM, token, new CartDelta(p.getId(), 4)); });
+            start.countDown();
+            assertTrue(first.get(5, TimeUnit.SECONDS).isOk());
+            assertTrue(second.get(5, TimeUnit.SECONDS).isOk());
+            assertEquals(7, ((CartLineDTO) ((List<?>) a.v2(Protocol.OP_GET_CART, token).getData()).get(0)).getQuantity());
+            assertEquals(10, f.products.get(p.getId()).getStock());
+        } finally { workers.shutdownNow(); assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS)); }
+    }
+
+    /** 使用同步下来的真实前端控制器，验证其类型转换与正式后端契约；不启动 MockServer。 */
+    @Test void latestFrontendControllersCompleteCommerceWorkflowAgainstRealBackend() throws Exception {
+        ProductDTO p = f.product("商品", 199, 8);
+        try (LoopbackServer server = new LoopbackServer()) {
+            String host = "127.0.0.1";
+            SocketAuthController auth = new SocketAuthController(host, server.port());
+            SocketProductController products = new SocketProductController(host, server.port());
+            SocketCartController cart = new SocketCartController(host, server.port());
+            SocketOrderController orders = new SocketOrderController(host, server.port());
+            SocketReviewController reviews = new SocketReviewController(host, server.port());
+            SocketSupportController support = new SocketSupportController(host, server.port());
+            try {
+                String user = auth.login("alice", "secret123").getToken();
+                String admin = auth.login("admin", "secret123").getToken();
+                assertEquals(1, products.searchProducts("商品").size());
+                assertEquals(2, cart.addQuantity(user, p.getId(), 2).get(0).getQuantity());
+                OrderDto order = cart.checkout(user);
+                assertEquals(new BigDecimal("3.98"), order.getTotalAmount());
+                assertEquals(1, support.allOrders(admin).size());
+                support.shipOrder(admin, new ShipOrderRequest(order.getId(), "课程物流", "TRACK24"));
+                assertEquals("SHIPPED", orders.getOrderDetail(user, order.getId()).getOrder().getStatus());
+                assertEquals("COMPLETED", orders.confirmReceipt(user, order.getId()).getOrder().getStatus());
+                ReviewDTO review = reviews.save(user, new ReviewRequest(order.getId(), p.getId(), 5, "测试评价"));
+                reviews.reply(admin, new ReviewReplyRequest(review.getId(), "感谢评价"));
+                ReviewPageDTO page = reviews.list(new ReviewQuery(p.getId(), 5, 1, 1));
+                assertEquals(1, page.getMatchedCount());
+                assertEquals(new BigDecimal("5.00"), page.getAverageRating());
+                assertEquals(1, reviews.mine(user).size());
+                TicketDTO ticket = support.openTicket(user, new OpenTicketRequest(order.getId(), "咨询", "测试咨询"));
+                assertEquals(1, support.allTickets(admin).size());
+                support.replyTicket(admin, new TicketReplyRequest(ticket.getId(), "已处理"));
+                assertEquals(2, support.closeTicket(user, ticket.getId()).getMessages().size());
+                RefundDTO refund = support.applyRefund(user, new RefundRequest(order.getId(), "测试退款"));
+                assertEquals(1, support.allRefunds(admin).size());
+                support.reviewRefund(admin, new RefundReviewRequest(refund.getId(), true, "通过"));
+                assertEquals("REFUNDED", orders.listMyOrders(user).get(0).getStatus());
+                assertEquals(398, support.statistics(admin, null).getRefundAmountCents());
+                assertEquals(0, support.statistics(admin, null).getNetQuantity());
+                support.setThreshold(admin, new StockThresholdRequest(p.getId(), 8));
+                assertEquals(1, support.stockAlerts(admin).size());
+                assertEquals(8, support.stockStatus(admin, p.getId()).getProduct().getStock());
+            } finally {
+                auth.close(); products.close(); cart.close(); orders.close(); reviews.close(); support.close();
+            }
         }
     }
 

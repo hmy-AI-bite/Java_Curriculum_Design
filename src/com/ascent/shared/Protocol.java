@@ -13,12 +13,12 @@ package com.ascent.shared;
  * </p>
  *
  * @author ascent
- * @version 2.3
+ * @version 2.4
  */
 public final class Protocol {
 
 	/** 协议版本，写进日志和文档，便于排查两端不一致。 */
-	public static final String VERSION = "2.3";
+	public static final String VERSION = "2.4";
 
 	/** 默认服务器地址。 */
 	public static final String DEFAULT_HOST = "localhost";
@@ -50,6 +50,9 @@ public final class Protocol {
 	/** 搜索商品：{@code String keyword}，返回 {@code List<ProductDto>}。 */
 	public static final int OP_SEARCH_PRODUCTS = 105;
 
+	/** 字段搜索：仅 shared.dto.ProductQuery，无 token；返回 List<ProductDto>。 */
+	public static final int OP_SEARCH_PRODUCTS_V2 = 107;
+
 	/** 下订单：{@code String token, List<CartItemDto> items}，返回 {@code OrderDto}。 */
 	public static final int OP_PLACE_ORDER = 200;
 
@@ -76,6 +79,9 @@ public final class Protocol {
 
 	/** 整车结算并清空；token 在前，第二参数及返回类型见 docs/api-business.md。 */
 	public static final int OP_CHECKOUT_CART = 213;
+
+	/** 原子增减购物车：String token, CartDelta；返回 List<CartLineDTO>，见 docs/api-frontend-2.4.md。 */
+	public static final int OP_ADD_CART_ITEM = 214;
 
 	/** 申请整单售后退款；token 在前，第二参数及返回类型见 docs/api-business.md。 */
 	public static final int OP_APPLY_REFUND = 220;
@@ -204,6 +210,8 @@ public final class Protocol {
 			return "GET_ALL_PRODUCTS";
 		case OP_SEARCH_PRODUCTS:
 			return "SEARCH_PRODUCTS";
+		case OP_SEARCH_PRODUCTS_V2:
+			return "SEARCH_PRODUCTS_V2";
 		case OP_PLACE_ORDER:
 			return "PLACE_ORDER";
 		case OP_LIST_ORDERS:
@@ -216,6 +224,7 @@ public final class Protocol {
 			return "ADMIN_DELETE_PRODUCT";
 		case OP_GET_CART: return "GET_CART";
 		case OP_SET_CART_ITEM: return "SET_CART_ITEM";
+		case OP_ADD_CART_ITEM: return "ADD_CART_ITEM";
 		case OP_CLEAR_CART: return "CLEAR_CART";
 		case OP_CHECKOUT_CART: return "CHECKOUT_CART";
 		case OP_APPLY_REFUND: return "APPLY_REFUND";

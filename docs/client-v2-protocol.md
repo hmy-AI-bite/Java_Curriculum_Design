@@ -1,6 +1,6 @@
 # AscentSys 通信协议 v2.0
 
-> 状态：**已冻结并对齐（2026-12-07 合并 main 后为协议 2.3）**
+> 状态：**当前后端为协议 2.4（2026-12-09）**；本文保留原 v2 基线，扩展见下方说明。
 > 维护：成员 A（客户端）× 成员 B（服务端）共同维护
 > 变更规则：**操作码只增不改**；字段改名、语义变化必须两端同时发版，并升 `VERSION`
 >
@@ -9,6 +9,9 @@
 
 本文档是客户端与服务端之间唯一的契约。代码里以 `com.ascent.shared` 包为准，
 文档与代码不一致时以代码为准，但必须立刻同步改文档。
+
+2.4 新增 [107 字段搜索与 214 原子增减购物车](api-frontend-2.4.md)，其中 107 无 token，214 发送 token + CartDelta。
+2.1–2.3 扩展见 [业务接口](api-business.md) 和 [高级功能](api-priority.md)。原操作码和 DTO 继续兼容。
 
 ---
 
@@ -55,13 +58,13 @@ v2 做三件事：
 
 `OP_LOGIN` 成功后，服务端生成随机 token（`UUID.randomUUID().toString()`），返回：
 
-```java
+```text
 LoginResult { String token; UserDto user; }
 ```
 
 服务端在内存里维护：
 
-```java
+```text
 Map<String, SessionInfo>   // token -> { userId, authority, expireAt }
 ```
 
@@ -94,7 +97,7 @@ README 里要注明这是演示账号，并提示首次登录后修改（本期�
 
 ## 4. 响应信封
 
-```java
+```text
 public final class Result<T> implements Serializable {
     boolean ok;
     T data;              // 成功时有值
@@ -349,7 +352,7 @@ CREATE INDEX idx_orders_user       ON orders(user_id);
 
 ## 10. 密码哈希
 
-```java
+```text
 算法：PBKDF2WithHmacSHA256
 迭代：100_000
 盐：16 字节，SecureRandom
@@ -383,7 +386,7 @@ CREATE INDEX idx_orders_user       ON orders(user_id);
 
 后台线程执行，EDT 更新界面，直接复用现有 `AsyncRunner`：
 
-```java
+```text
 AsyncRunner.run(
     () -> productController.loadProducts(category),
     list -> tableModel.setData(list),

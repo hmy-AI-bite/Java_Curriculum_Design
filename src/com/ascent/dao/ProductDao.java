@@ -19,10 +19,10 @@ public final class ProductDao {
     public List<ProductDTO> list(ProductQuery query) throws IOException {
         String keyword = query == null ? "" : trim(query.getKeyword()).toLowerCase(Locale.ROOT);
         String category = query == null ? "" : trim(query.getCategory());
+        String field = query == null ? "" : trim(query.getField()).toLowerCase(Locale.ROOT);
         return store.read(state -> state.getProducts().values().stream()
                 .filter(p -> category.isEmpty() || category.equals(p.getCategory()))
-                .filter(p -> keyword.isEmpty() || contains(p.getName(), keyword)
-                        || contains(p.getCas(), keyword) || contains(p.getFormula(), keyword))
+                .filter(p -> keyword.isEmpty() || matches(p, field, keyword))
                 .sorted(Comparator.comparingLong(ProductDTO::getId)).collect(Collectors.toList()));
     }
     public Optional<ProductDTO> find(long id) throws IOException {
@@ -51,6 +51,16 @@ public final class ProductDao {
             if (removed) state.getStockThresholds().remove(id); // 同一事务清除阈值，避免悬空引用。
             return removed;
         });
+    }
+    /** 未知字段退回原有三字段搜索；不把分类悄悄加入旧 105 的匹配范围。 */
+    private static boolean matches(ProductDTO product, String field, String keyword) {
+        switch (field) {
+            case "name": return contains(product.getName(), keyword);
+            case "cas": return contains(product.getCas(), keyword);
+            case "formula": return contains(product.getFormula(), keyword);
+            default: return contains(product.getName(), keyword) || contains(product.getCas(), keyword)
+                    || contains(product.getFormula(), keyword);
+        }
     }
     private static boolean contains(String value, String keyword) {
         return value != null && value.toLowerCase(Locale.ROOT).contains(keyword);

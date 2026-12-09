@@ -1,5 +1,9 @@
 # W2 接口与兼容说明
 
+最新更新（2026-12-09）：已同步前端 `2363a63`，后端为协议 2.4，新增 [字段搜索与原子增减购物车](api-frontend-2.4.md)。
+下文同步基线与“未合入前端”的说明记录 W2 历史状态；当前交付情况见 README。
+common.ProductQuery 保留两参数构造器，追加 `(keyword, category, field)`；未带 field 的请求行为不变。
+
 更新：2026-12-04，持久化已替换为 Java 文件读写，原接口继续兼容；新增业务接口见 [购物车、售后退款与客服](api-business.md)。
 
 原接口基线：2026-11-23。后端同步基线为 `main@7b2b35b`；前端 v2 契约来源为
@@ -132,7 +136,7 @@ token 由服务端生成，空/伪造/过期 token 返回 UNAUTHENTICATED。有�
 
 common（同一个连接先登录再下单）：
 
-```java
+```text
 out.reset();
 out.writeObject(new Request(OpCode.LOGIN, new LoginRequest("user1", "1")));
 out.flush();
@@ -147,7 +151,7 @@ Response order = (Response) in.readObject();
 
 v2（与前端 SocketConnection 的发送方式一致）：
 
-```java
+```text
 out.reset();
 out.writeInt(Protocol.OP_LOGIN);
 out.writeObject("user1");
