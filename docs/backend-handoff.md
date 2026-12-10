@@ -174,7 +174,7 @@ src/com/ascent/server/V2Dispatcher.java:111: 错误: 找不到符号
 | `src/com/ascent/shared/dto/ProductQuery.java` | `implements Serializable`，`serialVersionUID = 1L`，构造 `(String field, String keyword)`，getter `getField()` / `getKeyword()` |
 | `src/com/ascent/common/dto/CartDelta.java` | `implements Serializable`，`serialVersionUID = 1L`，构造 `(long productId, int delta)`，getter `getProductId()` / `getDelta()` |
 
-**请后端 cherry-pick 或合回这两个文件**，否则 `main` 无法构建。若后端自己另写版本，务必保持上面的类名、包名、构造函数顺序和 `serialVersionUID = 1L`，否则 socket 反序列化会报 `InvalidClassException`。
+**后端已于 `main@9b116a3` 补齐这两个文件**，内容与本分支 `e671f34` 逐字节一致；两分支合并后 `main` 可正常构建，下文保留当时的排查记录。
 
 ### 2. 前端联调结果（`_check/CompatProbe`，对真实 `ServerMain`）
 

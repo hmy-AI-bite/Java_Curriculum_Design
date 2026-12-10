@@ -203,7 +203,7 @@ SocketAuthController 等 → SocketConnection（一个连接，同步请求-响�
 | `107 SEARCH_PRODUCTS_V2` | `client/SocketProductController.searchByField()` + `ui/ProductPanel.doSearch()` | 搜索范围选「名称 / CAS 号 / 分子式」时走服务端；选「全部字段」或关键字为空仍在本地过滤。107 不带 token、不支持分类过滤，返回后仍在本地套分类/排序 |
 | `214 ADD_CART_ITEM` | `client/SocketCartController.adjustDelta()` / `addQuantity()` | 详情页「买 N 件」和列表加购改为一次原子调用，不再「先查再 211 覆盖」；214 不幂等，走 `SocketConnection.callNoRenew()` 关闭自动续期重试 |
 
-- **补齐了后端漏提交的两个类**：`shared/dto/ProductQuery.java`、`common/dto/CartDelta.java`。`main@545ce40` 引用它们但文件不在树里，`main` 编译不过（`找不到符号 CartDelta / ProductQuery`），本分支已补上，需要后端 cherry-pick 或合回。
+- **补齐了后端漏提交的两个类**：`shared/dto/ProductQuery.java`、`common/dto/CartDelta.java`。`main@545ce40` 引用它们但文件不在树里，`main` 编译不过（`找不到符号 CartDelta / ProductQuery`），本分支先补上；后端已在 `main@9b116a3` 补回同样内容，两分支合并后构建正常。
 - 联调（`_check/CompatProbe`，对 `ServerMain` 真实跑）：107 的 name / cas / formula / 未知字段退回全部 四项 PASS；214 的 +2、-1、复位 三项 PASS，7/7 全过。
 - 编译：`javac --release 11` 116 个源文件 0 错误。
 
